@@ -1,0 +1,2697 @@
+/* ==========================================================================
+   DIYA GOLD & DIAMONDS - SCRATCH CARD CAMPAIGN - STYLE SHEET
+   Palette and type taken from diyagoldanddiamonds.com:
+     brand purple #683292 (logo #683491), antique gold #997b4d,
+     champagne gold #EAC696; REM (600/700) headings and labels, Lato body text.
+   ========================================================================== */
+
+/* Design Tokens & Variables */
+/* REM brand typeface (supplied files). Only 600 and 700 are provided; regular-weight
+   paragraph text keeps Lato, the existing body font. */
+@font-face {
+    font-family: "REM";
+    src: url("assets/custom%20font/REM-SEMIBOLD-BF6459A95589222.TTF") format("truetype");
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "REM";
+    src: url("assets/custom%20font/REM-BOLD-BF6459A955209FD.TTF") format("truetype");
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    --color-brand-deep: #3f1d59;      /* deep royal purple: headings, rich surfaces */
+    --color-brand: #683292;           /* Diya brand purple (website) */
+    --color-brand-light: #8a54b5;
+    --color-plum-night: #2c1240;      /* page background (velvet) */
+    --color-cream: #fdfaf5;           /* ivory */
+    --color-cream-dark: #f3ecdf;
+    --color-gold: #b08d57;
+    --color-gold-light: #eac696;      /* champagne gold (website) */
+    --color-gold-dark: #997b4d;       /* antique gold (website) */
+
+    --primary-gradient: linear-gradient(135deg, var(--color-brand-deep) 0%, var(--color-brand) 100%);
+    --gold-gradient: linear-gradient(135deg, var(--color-gold-dark) 0%, var(--color-gold-light) 50%, var(--color-gold-dark) 100%);
+    --gold-text-gradient: linear-gradient(135deg, #8a6c3f 0%, #b08d57 50%, #8a6c3f 100%);
+
+    --festive-gold: var(--color-gold);
+    --gold-hover: var(--color-gold-light);
+    --bg-cream: var(--color-cream);
+    --text-dark: #2a1838;
+    --text-muted: #6b5a78;
+    --white: #ffffff;
+
+    /* System & Semantic Colors */
+    --success: #683292;
+    --error: #a82e2e;
+    --border-color: rgba(176, 141, 87, 0.3);
+    --shadow-soft: 0 12px 36px rgba(44, 18, 64, 0.08);
+    --shadow-medium: 0 16px 48px rgba(44, 18, 64, 0.18);
+
+    /* Fonts */
+    --font-primary: 'Lato', 'Helvetica Neue', Arial, sans-serif;
+    --font-heading: 'REM', 'Lato', 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* Base Styles & Resets */
+html {
+    scroll-behavior: auto;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.screen-card, .scratch-card-outer, .form-ticket-card, .ticket-card, .congrats-step-card {
+    scroll-margin-top: 16px;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: var(--font-primary);
+    /* REM ships only 600/700: never fake other weights (the nearest real face is used) */
+    font-synthesis: none;
+    background-color: var(--color-plum-night);
+    /* Premium plum velvet: fine matte grain over soft tonal gradients (no pattern, no sparkle) */
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"),
+        radial-gradient(120% 65% at 50% -8%, rgba(104, 50, 146, 0.55) 0%, rgba(104, 50, 146, 0) 62%),
+        radial-gradient(100% 55% at 50% 112%, rgba(18, 6, 30, 0.85) 0%, rgba(18, 6, 30, 0) 70%),
+        linear-gradient(180deg, #391a53 0%, #2c1240 48%, #1e0a2d 100%);
+    background-attachment: fixed;
+    color: var(--text-dark);
+    min-height: 100vh;
+    min-height: 100dvh;
+    width: 100%;
+    max-width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    overflow-x: hidden;
+    padding: 16px 12px 24px 12px;
+    position: relative;
+}
+
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    /* Soft edge vignette for depth */
+    background: radial-gradient(140% 100% at 50% 40%, rgba(0, 0, 0, 0) 55%, rgba(10, 2, 18, 0.45) 100%);
+    pointer-events: none;
+    z-index: 0;
+}
+
+/* Global Header styling */
+.global-header {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    margin-top: 4px;
+    margin-bottom: 8px;
+    padding: 0 16px;
+    gap: 6px;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.global-logo {
+    height: 100px;
+    max-height: 100px;
+    filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.35));
+    max-width: 100%;
+    object-fit: contain; /* keeps the logo's original proportions */
+    width: auto;
+    display: block;
+    margin: 0 auto;
+}
+
+.campaign-logo-wrapper {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-top: 0;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.campaign-call-logo {
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+    object-fit: contain;
+    display: block;
+    margin: 0 auto;
+    filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.22));
+}
+
+.monogram-container {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 12px;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.monogram-icon {
+    height: 32px;
+    object-fit: contain;
+    width: auto;
+}
+
+/* App Container Layout */
+.app-container {
+    width: 100%;
+    max-width: 540px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    z-index: 5;
+    perspective: 1000px;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+/* Global Confetti Overlay Canvas */
+#confetti-canvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 9999;
+    pointer-events: none;
+}
+
+/* Screen Card Styles */
+.screen-card {
+    background: var(--bg-cream);
+    border-radius: 24px;
+    border: 1px solid rgba(176, 141, 87, 0.4);
+    box-shadow: 0 20px 50px rgba(44, 18, 64, 0.15),
+                inset 0 0 40px rgba(176, 141, 87, 0.03);
+    overflow: hidden;
+    position: relative;
+    padding: 36px 24px 32px 24px;
+    transform-origin: center;
+    transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1), transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    opacity: 0;
+    transform: scale(0.95) translateY(10px);
+    display: none;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+#screen-scratch, #screen-instagram, #screen-form {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+}
+
+#screen-scratch .festive-decor-top,
+#screen-instagram .festive-decor-top,
+#screen-form .festive-decor-top,
+#screen-scratch .festive-decor-bottom,
+#screen-instagram .festive-decor-bottom,
+#screen-form .festive-decor-bottom {
+    display: none !important;
+}
+
+.screen-card.active {
+    display: block;
+    opacity: 1;
+    transform: scale(1) translateY(0);
+}
+
+.screen-card.hidden {
+    display: none !important;
+}
+
+/* Festive Visual Accents */
+.festive-decor-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 6px;
+    background: var(--color-gold);
+    border-bottom: 2px solid var(--color-brand-deep);
+}
+
+/* .festive-decor-top-floral {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 14px;
+    background-image: radial-gradient(circle, var(--festive-gold) 4px, transparent 5px),
+                      radial-gradient(circle, #683292 4px, transparent 5px);
+    background-size: 16px 16px;
+    background-position: 0 0, 8px 8px;
+    background-color: var(--white);
+    border-bottom: 2px solid var(--festive-gold);
+} */
+
+.festive-decor-bottom {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 6px;
+    background: var(--color-gold);
+}
+
+/* Typography Details */
+.logo-container {
+    text-align: center;
+    margin-bottom: 24px;
+}
+
+.logo-text {
+    font-family: var(--font-heading);
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: 4px;
+    background: linear-gradient(to right, #997b4d, #eac696, #997b4d);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    display: block;
+}
+
+.logo-tagline {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+}
+
+.campaign-title {
+    font-family: var(--font-heading);
+    font-size: 22px;
+    font-weight: 800;
+    text-align: center;
+    line-height: 1.25;
+    color: var(--color-brand-deep);
+    margin-bottom: 6px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.campaign-title .highlight {
+    background: var(--gold-text-gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    display: inline-block;
+}
+
+.campaign-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align: center;
+    line-height: 1.5;
+    margin-bottom: 20px;
+    padding: 0 10px;
+}
+
+/* Screen 1: QR Simulation Styling */
+.qr-box-wrapper {
+    background: var(--white);
+    border: 2px solid var(--border-color);
+    border-radius: 20px;
+    padding: 20px;
+    width: 210px;
+    height: 210px;
+    margin: 0 auto 28px auto;
+    position: relative;
+    box-shadow: var(--shadow-soft);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.qr-code-element {
+    width: 100%;
+    height: 100%;
+}
+
+.qr-code-element img {
+    width: 100% !important;
+    height: 100% !important;
+    display: block;
+}
+
+/* Simulated laser scan bar animation */
+.qr-scan-line {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    height: 3px;
+    background: linear-gradient(90deg, rgba(104, 50, 146, 0) 0%, rgba(104, 50, 146, 1) 50%, rgba(104, 50, 146, 0) 100%);
+    box-shadow: 0 0 8px rgba(104, 50, 146, 0.8);
+    top: 10px;
+    animation: scan 2.5s linear infinite;
+    pointer-events: none;
+}
+
+@keyframes scan {
+    0% { top: 10px; }
+    50% { top: 198px; }
+    100% { top: 10px; }
+}
+
+.instruction-box {
+    background: rgba(176, 141, 87, 0.08);
+    border: 1px dashed var(--festive-gold);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 28px;
+}
+
+.instruction-text {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-dark);
+    text-align: center;
+}
+
+/* Screen 2: Scratch Card UI */
+.campaign-header {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.scratch-title {
+    font-family: var(--font-heading);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--color-brand-deep);
+    margin-bottom: 6px;
+}
+
+.scratch-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+.scratch-card-outer {
+    background: var(--white);
+    border: 1px solid var(--festive-gold);
+    border-radius: 18px;
+    width: 100%;
+    max-width: 380px;
+    height: auto;
+    margin: 0 auto 16px auto;
+    box-shadow: var(--shadow-soft);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: hidden;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.scratch-card-header {
+    background: var(--gold-gradient);
+    color: var(--color-brand-deep);
+    font-family: var(--font-heading);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    padding: 7px 12px;
+    text-align: center;
+    text-transform: uppercase;
+    border-top-left-radius: 17px;
+    border-top-right-radius: 17px;
+}
+
+.scratch-card-body {
+    padding: 20px 20px 18px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.card-supporting-phrase {
+    font-family: var(--font-primary);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-align: center;
+    margin-top: 12px;
+    letter-spacing: 0.5px;
+}
+
+.card-monogram {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.card-monogram .monogram-icon {
+    height: 26px;
+    object-fit: contain;
+    width: auto;
+}
+
+.card-campaign-title {
+    font-family: var(--font-heading);
+    font-size: clamp(15px, 4.5vw, 18px);
+    font-weight: 700;
+    color: var(--color-brand-deep);
+    text-align: center;
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    line-height: 1.2;
+}
+
+.card-campaign-subtitle {
+    font-family: var(--font-primary);
+    font-size: clamp(9.5px, 2.8vw, 11px);
+    color: var(--text-muted);
+    text-align: center;
+    margin-bottom: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    line-height: 1.35;
+    padding: 0 4px;
+}
+
+.scratch-card-inner {
+    width: min(260px, 100%);
+    aspect-ratio: 1 / 1;
+    height: auto;
+    margin: 6px auto 12px auto;
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--color-brand-deep);
+    border: 1px solid var(--color-gold);
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.2);
+    box-sizing: border-box;
+}
+
+/* The revealed offer layer behind canvas */
+.offer-reveal-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: var(--color-cream);
+    background-image: 
+        radial-gradient(circle at 0% 50%, transparent 8px, var(--color-cream-dark) 9px, transparent 10px),
+        radial-gradient(circle at 100% 50%, transparent 8px, var(--color-cream-dark) 9px, transparent 10px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    text-align: center;
+    z-index: 1;
+    border: 3px solid var(--color-cream);
+    box-sizing: border-box;
+    box-shadow: inset 0 0 15px rgba(176, 141, 87, 0.05);
+}
+
+.offer-badge {
+    background: var(--color-brand-deep);
+    color: var(--color-gold-light);
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    padding: 4px 12px;
+    border-radius: 20px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+    border: 1px solid var(--color-gold);
+}
+
+.congrats-text {
+    font-family: var(--font-heading);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-brand-deep);
+    margin-bottom: 2px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.offer-desc {
+    font-family: var(--font-primary);
+    font-size: 8px;
+    font-weight: 600;
+    color: var(--color-gold-dark);
+    letter-spacing: 0.75px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+}
+
+.offer-amount {
+    font-family: var(--font-heading);
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--color-gold-dark);
+    line-height: 1.15;
+    text-align: center;
+    margin-bottom: 14px;
+    text-shadow: 1px 1px 0px rgba(0,0,0,0.02);
+    background: var(--gold-text-gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.revealed-coupon {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    border-top: 1px dashed rgba(176, 141, 87, 0.3);
+    width: 80%;
+    padding-top: 10px;
+}
+
+.coupon-label {
+    font-size: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+}
+
+.coupon-code {
+    font-family: var(--font-heading);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--color-brand-deep);
+    background: rgba(176, 141, 87, 0.1);
+    border: 1px dashed var(--festive-gold);
+    padding: 3px 10px;
+    border-radius: 6px;
+}
+
+.card-instruction {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-brand-deep);
+    text-align: center;
+    margin-top: 4px;
+}
+
+.card-instruction .instruction-icon {
+    font-size: 14px;
+    animation: bounce 2s infinite;
+}
+
+.card-instruction .instruction-text {
+    font-family: var(--font-primary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.75px;
+    text-transform: uppercase;
+}
+
+/* Canvas overlay */
+#scratch-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2;
+    cursor: crosshair;
+    touch-action: none; /* Prevents viewport scrolling while scratching */
+}
+
+/* Scratch Progress Bar */
+.scratch-progress-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.progress-bar-track {
+    width: 160px;
+    height: 4px;
+    background: rgba(176, 141, 87, 0.15);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.progress-bar-fill {
+    height: 100%;
+    background: var(--gold-gradient);
+    border-radius: 10px;
+    transition: width 0.15s ease-out;
+}
+
+.progress-text {
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(253, 250, 245, 0.75);
+}
+
+/* Screen 3: Details Form */
+.form-ticket-card {
+    background: var(--white);
+    border: 1px solid var(--festive-gold);
+    border-radius: 18px;
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto 20px auto;
+    overflow: hidden;
+    position: relative;
+    box-shadow: var(--shadow-medium);
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.form-ticket-header {
+    background: var(--gold-gradient);
+    color: var(--color-brand-deep);
+    font-family: var(--font-heading);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    padding: 9px 14px;
+    text-align: center;
+    text-transform: uppercase;
+    border-top-left-radius: 17px;
+    border-top-right-radius: 17px;
+}
+
+.form-ticket-body {
+    padding: 44px 44px 38px 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+}
+
+.form-monogram {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.form-monogram .monogram-icon {
+    height: 28px;
+    object-fit: contain;
+    width: auto;
+}
+
+.form-title {
+    font-family: var(--font-heading);
+    font-size: 18px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--color-brand-deep);
+    margin-bottom: 4px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.form-subtitle {
+    font-family: var(--font-primary);
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align: center;
+    line-height: 1.45;
+    margin: 0 auto 10px auto;
+    width: 100%;
+    max-width: 380px;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.form-divider {
+    height: 1px;
+    background: linear-gradient(to right, transparent, rgba(176, 141, 87, 0.25) 20%, rgba(176, 141, 87, 0.25) 80%, transparent);
+    margin: 12px 0;
+    width: 100%;
+}
+
+#customer-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+}
+
+.input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
+}
+
+.input-label {
+    font-family: var(--font-primary);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-brand-deep);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+}
+
+.input-field-wrapper {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.input-field {
+    width: 100%;
+    max-width: 100%;
+    background: #fdfbf7;
+    border: 1px solid rgba(176, 141, 87, 0.35);
+    border-radius: 9px;
+    padding: 11px 15px;
+    font-family: var(--font-primary);
+    font-size: 14px;
+    color: var(--text-dark);
+    transition: all 0.25s ease;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.01);
+    box-sizing: border-box;
+}
+
+.input-field:focus {
+    border-color: var(--color-gold);
+    box-shadow: 0 0 0 3px rgba(176, 141, 87, 0.15),
+                inset 0 1px 3px rgba(0, 0, 0, 0.01);
+}
+
+.input-field.invalid {
+    border-color: var(--error);
+    background-color: rgba(168, 46, 46, 0.02);
+}
+
+.error-message {
+    display: none;
+    color: var(--error);
+    font-size: 10.5px;
+    margin-top: 2px;
+    font-weight: 500;
+}
+
+.input-field.invalid + .error-message {
+    display: block;
+}
+
+.form-security-text {
+    font-family: var(--font-primary);
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: center;
+    margin-top: 10px;
+    letter-spacing: 0.25px;
+}
+
+/* Screen 4: Success Screen */
+.success-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+.success-icon-wrapper {
+    width: 56px;
+    height: 56px;
+    background: rgba(104, 50, 146, 0.1);
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: var(--success);
+    margin-bottom: 16px;
+}
+
+.success-svg {
+    width: 28px;
+    height: 28px;
+}
+
+.success-title {
+    font-family: var(--font-heading);
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--success);
+    margin-bottom: 6px;
+    line-height: 1.2;
+}
+
+.success-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.5;
+    margin-bottom: 20px;
+    padding: 0 10px;
+}
+
+/* Ticket/Coupon Component */
+.ticket-card {
+    background: var(--white);
+    border: 1px solid var(--festive-gold);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 100%;
+    margin-bottom: 20px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: var(--shadow-soft);
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.ticket-header {
+    background: var(--gold-gradient);
+    color: var(--color-brand-deep);
+    font-family: var(--font-heading);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    padding: 6px 12px;
+    text-align: center;
+}
+
+.ticket-body {
+    padding: 16px 20px;
+}
+
+.ticket-instagram-instruction {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed rgba(176, 141, 87, 0.25);
+    gap: 3px;
+}
+
+.ticket-instagram-instruction .insta-text-line {
+    font-family: var(--font-primary);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    line-height: 1.35;
+}
+
+.ticket-instagram-instruction .insta-handle-link {
+    font-family: var(--font-heading);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-brand-deep);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: color 0.2s ease;
+    margin: 2px 0;
+}
+
+.ticket-instagram-instruction .insta-handle-link:hover {
+    color: var(--color-gold-dark);
+}
+
+.ticket-instagram-instruction .insta-icon {
+    color: var(--color-gold-dark);
+}
+
+.ticket-percent {
+    font-family: var(--font-heading);
+    font-size: 28px;
+    font-weight: 850;
+    color: var(--color-gold-dark);
+    margin-bottom: 4px;
+    background: var(--gold-text-gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.ticket-coupon-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(176, 141, 87, 0.08);
+    border: 1px solid rgba(176, 141, 87, 0.2);
+    border-radius: 6px;
+    padding: 3px 6px 3px 12px;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.ticket-code {
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: 0.5px;
+    color: var(--color-brand-deep);
+}
+
+.btn-copy {
+    background: var(--primary-gradient);
+    border: none;
+    border-radius: 4px;
+    padding: 4px 10px;
+    color: var(--white);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    transition: transform 0.1s ease;
+}
+
+.btn-copy:active {
+    transform: scale(0.95);
+}
+
+.ticket-expiry {
+    font-size: 9px;
+    color: var(--text-muted);
+}
+
+/* Ticket Divider Line & Notches */
+.ticket-divider {
+    height: 2px;
+    border-bottom: 1.5px dashed rgba(176, 141, 87, 0.4);
+    position: relative;
+    margin: 0 10px;
+}
+
+.ticket-divider .notch {
+    width: 14px;
+    height: 14px;
+    background: var(--bg-cream);
+    border: 1px solid var(--festive-gold);
+    border-radius: 50%;
+    position: absolute;
+    top: -8px;
+    z-index: 3;
+}
+
+.ticket-divider .notch.left {
+    left: -18px;
+    clip-path: polygon(50% 0%, 100% 0%, 100% 100%, 50% 100%, 50% 100%, 0% 100%, 0% 0%, 50% 0%);
+    transform: rotate(90deg);
+}
+
+.ticket-divider .notch.right {
+    right: -18px;
+    transform: rotate(-90deg);
+}
+
+.ticket-footer {
+    padding: 10px 20px;
+    font-size: 10px;
+    color: var(--text-muted);
+    background: rgba(176, 141, 87, 0.03);
+}
+
+/* Buttons Styles */
+.btn {
+    width: 100%;
+    padding: 12px 32px 12px 16px;
+    border-radius: 10px;
+    font-family: var(--font-heading);
+    font-size: clamp(11px, 3.2vw, 13px);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    border: none;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+    box-sizing: border-box;
+    white-space: nowrap;
+}
+
+.btn span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    word-break: keep-all;
+}
+
+.btn-icon {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+
+.btn:hover .btn-icon {
+    transform: translateY(-50%) translateX(4px);
+}
+
+.btn-icon-left {
+    transition: transform 0.3s ease;
+}
+
+.btn:hover .btn-icon-left {
+    transform: rotate(-45deg);
+}
+
+.btn-primary {
+    background: var(--primary-gradient);
+    color: var(--white);
+    box-shadow: 0 4px 12px rgba(44, 18, 64, 0.15);
+}
+
+.btn-claim-cta {
+    border: 1px solid var(--color-gold);
+    border-radius: 8px;
+    font-weight: 600;
+    transition: all 0.25s ease;
+}
+
+.btn-claim-cta:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(44, 18, 64, 0.2);
+}
+
+.btn-primary:hover {
+    box-shadow: 0 6px 18px rgba(44, 18, 64, 0.25);
+    transform: translateY(-2px);
+}
+
+.btn-primary:active {
+    transform: translateY(0);
+}
+
+.btn-secondary {
+    background: var(--white);
+    color: var(--text-dark);
+    border: 1px solid var(--festive-gold);
+}
+
+.btn-secondary:hover {
+    background: rgba(176, 141, 87, 0.08);
+    transform: translateY(-2px);
+}
+
+.btn-secondary:active {
+    transform: translateY(0);
+}
+
+/* Glowing Pulsing Effect */
+.btn-glow {
+    animation: glow 2s infinite alternate;
+}
+
+@keyframes glow {
+    0% {
+        box-shadow: 0 4px 12px rgba(44, 18, 64, 0.15);
+    }
+    100% {
+        box-shadow: 0 4px 20px rgba(44, 18, 64, 0.4);
+    }
+}
+
+/* Loading Spinner state */
+.loader {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    border-top-color: var(--white);
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.loader.hidden {
+    display: none;
+}
+
+/* Animation utilities */
+.animate-pulse {
+    animation: pulse 1.5s infinite ease-in-out;
+}
+
+@keyframes pulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+}
+
+.animate-bounce {
+    animation: bounce 2s infinite;
+}
+
+@keyframes bounce {
+    0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
+    40% { transform: translateY(-6px); }
+    60% { transform: translateY(-3px); }
+}
+
+.animate-fade-in {
+    animation: fadeIn 0.6s ease-out forwards;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ==========================================================================
+   RESPONSIVE DESIGN BREAKPOINTS & MOBILE OPTIMIZATIONS
+   ========================================================================== */
+
+/* Mobile Devices (< 480px) */
+@media (max-width: 480px) {
+    body {
+        padding: 10px 10px 20px 10px;
+    }
+
+    .app-container {
+        padding: 0 4px;
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .global-header {
+        margin-top: 2px;
+        margin-bottom: 8px;
+        gap: 4px;
+        padding: 0 8px;
+    }
+
+    .global-logo {
+        height: 88px;
+        max-height: 88px;
+        max-width: 80%;
+    }
+
+    .campaign-call-logo {
+        max-width: min(280px, 85vw);
+    }
+
+    .scratch-card-outer {
+        width: 100%;
+        max-width: 100%;
+        border-radius: 16px;
+        margin-bottom: 14px;
+    }
+
+    .form-ticket-card {
+        width: 100%;
+        max-width: 100%;
+        border-radius: 16px;
+        margin-bottom: 14px;
+    }
+
+    .scratch-card-body {
+        padding: 18px 14px 16px 14px;
+    }
+
+    .scratch-card-inner {
+        width: min(240px, 82vw);
+        aspect-ratio: 1 / 1;
+        height: auto;
+        margin: 6px auto 12px auto;
+    }
+
+    .scratch-card-inner canvas {
+        width: 100% !important;
+        height: 100% !important;
+    }
+
+    .congrats-overlay {
+        padding: 12px 10px;
+    }
+
+    .congrats-overlay-title {
+        font-size: 14px;
+    }
+
+    .congrats-overlay-offer {
+        font-size: 22px;
+    }
+
+    .form-ticket-body {
+        padding: 24px 16px 20px 16px;
+    }
+
+    .input-field {
+        font-size: 16px; /* Prevents auto-zoom on mobile Safari & Firefox */
+        padding: 10px 12px;
+    }
+
+    .ticket-body {
+        padding: 16px 14px;
+    }
+
+    .global-footer {
+        margin-top: 14px;
+        padding-bottom: 20px;
+    }
+}
+
+/* Extra Small Devices (< 360px) */
+@media (max-width: 360px) {
+    body {
+        padding: 6px 6px 16px 6px;
+    }
+
+    .global-logo {
+        height: 80px;
+        max-height: 80px;
+    }
+
+    .campaign-call-logo {
+        max-width: min(250px, 88vw);
+    }
+
+    .scratch-card-body {
+        padding: 14px 10px 12px 10px;
+    }
+
+    .card-campaign-title {
+        font-size: 14px;
+        letter-spacing: 0.5px;
+    }
+
+    .card-campaign-subtitle {
+        font-size: 9px;
+        letter-spacing: 0.2px;
+    }
+
+    .scratch-card-inner {
+        width: min(210px, 85vw);
+    }
+
+    .offer-amount, .congrats-overlay-offer {
+        font-size: 20px;
+    }
+
+    .form-ticket-body {
+        padding: 18px 12px 16px 12px;
+    }
+
+    .form-title {
+        font-size: 15px;
+    }
+
+    .form-subtitle {
+        font-size: 11px;
+    }
+
+    .btn {
+        padding: 11px 12px;
+        font-size: 12px;
+    }
+}
+
+/* Tablets (481px - 768px) */
+@media (min-width: 481px) and (max-width: 768px) {
+    .app-container {
+        max-width: 520px;
+    }
+
+    .scratch-card-outer {
+        max-width: 380px;
+    }
+
+    .form-ticket-card {
+        max-width: 500px;
+    }
+
+    .scratch-card-inner {
+        width: 250px;
+        height: 250px;
+    }
+}
+
+/* Desktop & Wide Screens (> 768px) */
+@media (min-width: 769px) {
+    body {
+        padding: 24px 16px 36px 16px;
+    }
+
+    .app-container {
+        max-width: 540px;
+    }
+
+    .scratch-card-outer {
+        max-width: 380px;
+    }
+
+    .form-ticket-card {
+        max-width: 520px;
+    }
+
+    .scratch-card-body {
+        padding: 22px 24px 18px 24px;
+    }
+
+    .scratch-card-inner {
+        width: 260px;
+        height: 260px;
+    }
+}
+
+/* Short Height / Landscape Viewports */
+@media (max-height: 650px) and (orientation: landscape) {
+    .global-header {
+        margin-bottom: 4px;
+    }
+
+    .global-logo {
+        height: 64px;
+        max-height: 64px;
+    }
+
+    .campaign-call-logo {
+        max-width: 200px;
+    }
+
+    .scratch-card-outer {
+        max-width: 320px;
+    }
+
+    .scratch-card-body {
+        padding: 12px 14px;
+    }
+
+    .scratch-card-inner {
+        width: min(180px, 100%);
+        aspect-ratio: 1 / 1;
+        height: auto;
+        margin: 4px auto;
+    }
+
+    .offer-amount, .congrats-overlay-offer {
+        font-size: 18px;
+    }
+}
+
+/* ==================== SCREEN: CONGRATULATIONS SCREEN ==================== */
+.congrats-step-card {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.congrats-section {
+    margin-bottom: 20px;
+    width: 100%;
+}
+
+.congrats-title {
+    font-family: var(--font-heading);
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    background: linear-gradient(135deg, #683292 0%, #b08d57 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    display: inline-block;
+    margin-bottom: 6px;
+}
+
+.congrats-subtitle {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+}
+
+.congrats-offer-amount {
+    font-family: var(--font-heading);
+    font-size: 42px;
+    font-weight: 850;
+    color: #683292;
+    line-height: 1;
+    margin-bottom: 14px;
+    text-shadow: 1px 1px 0px rgba(0,0,0,0.05);
+}
+
+.congrats-coupon {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+/* Back button styles */
+.btn-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 6px 12px;
+    border-radius: 8px;
+    transition: all 0.2s ease;
+    align-self: flex-start;
+    margin-bottom: 16px;
+    border: 1px solid rgba(176, 141, 87, 0.2);
+    background-color: rgba(176, 141, 87, 0.05);
+}
+
+.btn-back:hover {
+    color: var(--text-dark);
+    background-color: rgba(176, 141, 87, 0.15);
+    transform: translateX(-2px);
+}
+
+.btn-back svg {
+    transition: transform 0.2s ease;
+}
+
+.btn-back:hover svg {
+    transform: translateX(-2px);
+}
+
+/* Locked Button States */
+.btn-locked {
+    background: #e0e0e0 !important;
+    color: #888888 !important;
+    border: 2px solid #d0d0d0 !important;
+    box-shadow: none !important;
+    cursor: not-allowed !important;
+}
+
+.btn-locked:hover {
+    transform: none !important;
+    box-shadow: none !important;
+    background: #e0e0e0 !important;
+}
+
+/* Custom Floating Toast Notifications */
+#toast-container {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10000;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: calc(100% - 32px);
+    max-width: 380px;
+}
+
+.toast {
+    background: var(--color-brand-deep);
+    color: var(--white);
+    padding: 14px 20px;
+    border-radius: 14px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 10px 25px rgba(44, 18, 64, 0.25);
+    opacity: 0;
+    transform: translateY(20px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid var(--color-gold);
+    border-left: 4px solid var(--error);
+}
+
+.toast.show {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.toast-icon {
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+/* ==================== SCREEN: CONGRATULATIONS OVERLAY (IN-CARD) ==================== */
+.congrats-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(253, 250, 245, 0.96); /* matches --bg-cream with high opacity */
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 10;
+    padding: 16px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    opacity: 0;
+    transform: scale(0.9);
+    transition: opacity 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    pointer-events: none;
+    border: 4px solid var(--color-cream);
+}
+
+.congrats-overlay.show {
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+}
+
+.congrats-overlay-content {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+.congrats-overlay-title {
+    font-family: var(--font-heading);
+    font-size: 16px;
+    font-weight: 800;
+    margin-bottom: 2px;
+    letter-spacing: 0.5px;
+    color: var(--color-brand-deep);
+    text-transform: uppercase;
+}
+
+.congrats-overlay-subtitle {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.congrats-overlay-offer {
+    font-family: var(--font-heading);
+    font-size: 24px;
+    font-weight: 850;
+    color: var(--color-gold-dark);
+    line-height: 1.15;
+    text-align: center;
+    margin-bottom: 8px;
+    text-shadow: 1px 1px 0px rgba(0,0,0,0.02);
+    background: var(--gold-text-gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.congrats-overlay-coupon {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 12px;
+}
+
+.congrats-overlay-coupon .coupon-label {
+    font-size: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+}
+
+.congrats-overlay-coupon .coupon-code {
+    font-family: var(--font-heading);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-brand-deep);
+    background: rgba(176, 141, 87, 0.1);
+    border: 1px dashed var(--festive-gold);
+    padding: 3px 10px;
+    border-radius: 6px;
+}
+
+.btn-small {
+    padding: 10px 28px 10px 12px !important;
+    font-size: clamp(10px, 3vw, 11.5px) !important;
+    border-radius: 10px !important;
+}
+
+.hidden {
+    display: none !important;
+}
+
+
+
+
+
+
+/* Premium Global Footer — Diya Gold & Diamonds */
+.global-footer {
+    width: 100%;
+    margin-top: 20px;
+    padding-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    background: transparent;
+    z-index: 10;
+    position: relative;
+}
+
+.footer-divider {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.footer-divider .divider-line {
+    flex: 1;
+    max-width: 100px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(176, 141, 87, 0.35), transparent);
+}
+
+.footer-divider .divider-diamond {
+    color: var(--color-gold);
+    font-size: 8px;
+    opacity: 0.7;
+    line-height: 1;
+}
+
+.footer-brand {
+    font-family: var(--font-primary);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: var(--color-gold);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+}
+
+.footer-website {
+    margin-bottom: 14px;
+}
+
+.footer-link {
+    font-size: 11.5px;
+    color: var(--color-gold-light);
+    text-decoration: none;
+    letter-spacing: 0.4px;
+    transition: color 0.2s ease, opacity 0.2s ease;
+    opacity: 0.85;
+    word-break: break-all;
+}
+
+.footer-link:hover {
+    color: #ffffff;
+    opacity: 1;
+    text-decoration: underline;
+}
+
+.footer-socials {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+}
+
+.social-icon-link {
+    color: var(--color-gold);
+    opacity: 0.75;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    border-radius: 50%;
+    transition: all 0.25s ease;
+}
+
+.social-icon-link:hover {
+    color: #ffffff;
+    opacity: 1;
+    transform: translateY(-2px);
+}
+
+/* ==========================================================================
+   ALREADY CLAIMED TICKET LOOKUP MODAL STYLES
+   ========================================================================== */
+.already-claimed-link-wrapper,
+.already-claimed-form-wrapper {
+    margin-top: 14px;
+    text-align: center;
+    width: 100%;
+}
+
+.btn-check-claimed-link {
+    background: transparent;
+    border: none;
+    color: var(--color-gold);
+    font-family: var(--font-primary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    opacity: 0.9;
+    transition: all 0.2s ease;
+    padding: 6px 10px;
+    border-radius: 6px;
+}
+
+.btn-check-claimed-link:hover {
+    color: #ffffff;
+    opacity: 1;
+    background: rgba(176, 141, 87, 0.1);
+}
+
+.lookup-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(44, 18, 64, 0.75);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 99999;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 16px;
+    animation: fadeIn 0.3s ease-out;
+}
+
+.lookup-modal-card {
+    background: var(--bg-cream);
+    border: 1.5px solid var(--color-gold);
+    border-radius: 18px;
+    padding: 24px 20px 20px 20px;
+    width: 100%;
+    max-width: 380px;
+    max-height: 90vh;
+    overflow-y: auto;
+    position: relative;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    color: var(--text-dark);
+}
+
+.lookup-modal-close {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    background: transparent;
+    border: none;
+    font-size: 24px;
+    color: var(--text-muted);
+    cursor: pointer;
+    line-height: 1;
+    transition: color 0.2s ease;
+}
+
+.lookup-modal-close:hover {
+    color: var(--text-dark);
+}
+
+.lookup-modal-header {
+    text-align: center;
+    margin-bottom: 16px;
+}
+
+.lookup-modal-icon {
+    font-size: 32px;
+    display: block;
+    margin-bottom: 4px;
+}
+
+.lookup-modal-title {
+    font-family: var(--font-heading);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--color-brand-deep);
+    margin-bottom: 4px;
+}
+
+.lookup-modal-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.lookup-modal-form {
+    display: flex;
+    flex-direction: column;
+}
+
+.claimed-ticket-list {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+    width: 100%;
+}
+
+.claimed-ticket-list:empty {
+    display: none;
+}
+
+.claimed-ticket-option {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid rgba(104, 50, 146, 0.25);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--color-brand-deep);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.claimed-ticket-option:hover,
+.claimed-ticket-option:focus-visible {
+    border-color: var(--color-gold);
+    outline: 2px solid rgba(153, 123, 77, 0.25);
+}
+
+/* ==========================================================================
+   SCREEN CENTERING & LOCAL DEV RESET
+   ========================================================================== */
+/* Keep the registration form and offer step centered while allowing their
+   content to grow naturally on shorter screens. */
+#screen-form.active,
+#screen-instagram.active {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    justify-content: center;
+    min-height: max(0px, calc(100vh - 170px));
+    min-height: max(0px, calc(100dvh - 170px));
+}
+
+#screen-form .screen-content,
+#screen-instagram .screen-content {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
+#screen-form .form-ticket-card {
+    margin: 0 auto;
+}
+
+.dev-reset-button {
+    position: fixed;
+    top: max(10px, calc(env(safe-area-inset-top) + 10px));
+    left: 12px;
+    z-index: 10001;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 84px;
+    min-height: 36px;
+    padding: 7px 10px;
+    border: 1px solid rgba(234, 198, 150, 0.7);
+    border-radius: 6px;
+    background: rgba(44, 18, 64, 0.94);
+    color: #eac696;
+    font: 700 11px/1 var(--font-primary, 'Poppins', sans-serif);
+    letter-spacing: 0.7px;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+
+.dev-reset-button[hidden] {
+    display: none !important;
+}
+
+.dev-reset-button:hover {
+    background: #683292;
+}
+
+/* ==========================================================================
+   DIYA GOLD & DIAMONDS - BRAND COMPONENTS
+   ========================================================================== */
+
+/* Gold hairline accent across the top of the main cards */
+.scratch-card-outer,
+.form-ticket-card,
+.ticket-card {
+    border-color: rgba(176, 141, 87, 0.75);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28), 0 0 0 4px rgba(234, 198, 150, 0.08);
+}
+
+.scratch-card-header,
+.form-ticket-header {
+    font-family: var(--font-heading);
+    font-weight: 400;
+    letter-spacing: 3px;
+    color: var(--color-brand-deep);
+}
+
+.card-campaign-title {
+    font-weight: 400;
+    letter-spacing: 3px;
+    font-size: clamp(17px, 5vw, 21px);
+    color: var(--color-brand);
+}
+
+.card-campaign-subtitle {
+    letter-spacing: 1px;
+    font-weight: 700;
+}
+
+.card-monogram .monogram-icon,
+.form-monogram .monogram-icon,
+.monogram-container .monogram-icon {
+    height: 26px;
+}
+
+/* Revealed offer: ivory satin with a fine gold inner frame */
+.offer-reveal-layer {
+    background-color: var(--color-cream);
+    background-image:
+        radial-gradient(circle at 50% 0%, rgba(234, 198, 150, 0.35) 0%, transparent 65%),
+        radial-gradient(circle at 50% 100%, rgba(104, 50, 146, 0.08) 0%, transparent 60%);
+    box-shadow: inset 0 0 0 6px var(--color-cream), inset 0 0 0 7px rgba(176, 141, 87, 0.45);
+}
+
+.offer-amount,
+.congrats-overlay-offer,
+.ticket-percent {
+    font-family: var(--font-heading);
+    font-weight: 400;
+    letter-spacing: 0.5px;
+}
+
+.congrats-text,
+.congrats-overlay-title {
+    font-weight: 400;
+    letter-spacing: 2px;
+    color: var(--color-brand);
+}
+
+.congrats-overlay {
+    background: rgba(253, 250, 245, 0.97);
+}
+
+.congrats-overlay-gem {
+    width: 34px;
+    height: auto;
+    margin-bottom: 6px;
+}
+
+/* Buttons: Diya purple with a champagne-gold edge */
+.btn-primary {
+    border: 1px solid rgba(234, 198, 150, 0.6);
+    letter-spacing: 1.2px;
+}
+
+.btn-primary:hover {
+    box-shadow: 0 8px 22px rgba(104, 50, 146, 0.35);
+}
+
+/* Offer terms line (driven by REWARD_POOL `terms`) */
+.offer-terms-line {
+    margin-top: 12px;
+    text-align: center;
+    color: var(--color-brand-deep);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    line-height: 1.4;
+}
+
+.offer-terms-line[hidden] {
+    display: none !important;
+}
+
+.ticket-terms {
+    margin: 0 0 10px 0;
+}
+
+/* Success ticket */
+.ticket-offer-caption {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--color-gold-dark);
+    margin-bottom: 4px;
+}
+
+.ticket-header {
+    min-height: 6px;
+}
+
+.success-title {
+    font-weight: 400;
+    color: var(--color-brand);
+    letter-spacing: 0.5px;
+}
+
+.success-icon-wrapper {
+    background: rgba(234, 198, 150, 0.22);
+    color: var(--color-gold-dark);
+    border: 1px solid rgba(176, 141, 87, 0.5);
+}
+
+.ticket-footer {
+    text-align: center;
+}
+
+.form-title {
+    font-weight: 400;
+    letter-spacing: 1.5px;
+    color: var(--color-brand);
+}
+
+.input-label {
+    color: var(--color-brand-deep);
+    font-weight: 700;
+}
+
+.input-optional {
+    text-transform: none;
+    font-weight: 400;
+    color: var(--text-muted);
+    letter-spacing: 0;
+}
+
+.input-field:focus {
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 3px rgba(104, 50, 146, 0.14);
+}
+
+/* Footer on the velvet background */
+.footer-brand {
+    font-family: var(--font-heading);
+    font-weight: 400;
+    font-size: 15px;
+    letter-spacing: 3px;
+    color: var(--color-gold-light);
+    margin-bottom: 4px;
+}
+
+.footer-tagline {
+    font-family: var(--font-heading);
+    font-size: 12px;
+    letter-spacing: 1px;
+    color: rgba(253, 250, 245, 0.7);
+    margin-bottom: 14px;
+}
+
+.social-icon-link {
+    color: var(--color-gold-light);
+    border: 1px solid rgba(234, 198, 150, 0.35);
+}
+
+.toast {
+    background: var(--color-brand-deep);
+}
+
+@media (max-width: 480px) {
+}
+
+@media (max-height: 650px) and (orientation: landscape) {
+}
+
+/* ==========================================================================
+   DEMO OFFER LABELS (temporary demo offers only)
+   Deliberately high-contrast amber so demo offers are never mistaken for
+   approved live promotions.
+   ========================================================================== */
+.demo-offer-flag[hidden] {
+    display: none !important;
+}
+
+.demo-banner {
+    width: 100%;
+    max-width: 380px;
+    margin: 0 auto 10px auto;
+    padding: 7px 12px;
+    background: #fff4d6;
+    color: #6b3f00;
+    border: 1.5px dashed #c77700;
+    border-radius: 10px;
+    font-family: "Lato", Arial, sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.35;
+    text-align: center;
+    letter-spacing: 0.2px;
+    position: relative;
+    z-index: 2;
+}
+
+.demo-banner strong {
+    font-weight: 900;
+    letter-spacing: 1.5px;
+}
+
+.demo-chip {
+    display: inline-block;
+    margin: 0 auto 6px auto;
+    padding: 3px 10px;
+    background: #c77700;
+    color: #ffffff;
+    border-radius: 999px;
+    font-family: "Lato", Arial, sans-serif;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    line-height: 1.3;
+}
+
+.ticket-body .demo-chip { display: table; margin: 0 auto 8px auto; }
+
+/* ==========================================================================
+   PREMIUM REFINEMENT (art-directed pass)
+   Ivory card, sparing antique-gold detail, soft natural shadows, calm hierarchy.
+   Visual only: dimensions of the scratch area and all behaviour are unchanged.
+   ========================================================================== */
+
+/* Logo with a restrained antique-gold hairline beneath it */
+.global-header {
+    margin-top: 10px;
+    margin-bottom: 22px;
+    gap: 14px;
+}
+
+.global-header::after {
+    content: "";
+    display: block;
+    width: 96px;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(153, 123, 77, 0) 0%, rgba(201, 169, 106, 0.85) 50%, rgba(153, 123, 77, 0) 100%);
+}
+
+.global-logo {
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+}
+
+/* Main cards: ivory, fine gold edge, soft natural shadow */
+.scratch-card-outer,
+.form-ticket-card {
+    background: #fdfaf5;
+    border: 1px solid rgba(153, 123, 77, 0.35);
+    border-radius: 22px;
+    box-shadow:
+        0 1px 2px rgba(10, 2, 18, 0.18),
+        0 18px 40px -18px rgba(10, 2, 18, 0.55),
+        0 40px 80px -40px rgba(10, 2, 18, 0.6);
+}
+
+/* Header strip becomes a quiet engraved eyebrow */
+.scratch-card-header,
+.form-ticket-header {
+    background: transparent;
+    color: var(--color-gold-dark);
+    font-family: var(--font-heading);
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 4px;
+    padding: 24px 16px 0 16px;
+    border-radius: 0;
+}
+
+.scratch-card-body {
+    padding: 14px 28px 28px 28px;
+}
+
+.card-monogram {
+    margin: 2px 0 10px 0;
+}
+
+.card-monogram .monogram-icon,
+.form-monogram .monogram-icon {
+    height: 20px;
+    opacity: 0.9;
+}
+
+.card-campaign-title {
+    font-family: var(--font-heading);
+    font-weight: 400;
+    font-size: clamp(18px, 5.3vw, 21.5px);
+    letter-spacing: 3px;
+    line-height: 1.25;
+    color: var(--color-brand);
+    margin-bottom: 8px;
+}
+
+.card-campaign-subtitle {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.6px;
+    line-height: 1.6;
+    color: var(--text-muted);
+    margin-bottom: 22px;
+}
+
+/* Scratch window: same size, finer frame and a soft drop */
+.scratch-card-inner {
+    border: 1px solid rgba(153, 123, 77, 0.55);
+    border-radius: 14px;
+    box-shadow:
+        0 0 0 4px #fdfaf5,
+        0 0 0 5px rgba(153, 123, 77, 0.18),
+        0 14px 26px -14px rgba(44, 18, 64, 0.55);
+    margin-bottom: 4px;
+}
+
+.offer-reveal-layer {
+    box-shadow: inset 0 0 0 6px var(--color-cream), inset 0 0 0 7px rgba(153, 123, 77, 0.3);
+}
+
+.congrats-overlay {
+    border-color: var(--color-cream);
+}
+
+/* Progress line under the card: quieter */
+.progress-bar-track {
+    background: rgba(234, 198, 150, 0.14);
+    height: 3px;
+}
+
+.progress-text {
+    color: rgba(253, 250, 245, 0.62);
+    letter-spacing: 0.6px;
+}
+
+/* Form */
+.form-ticket-body {
+    padding-top: 18px;
+}
+
+.form-title {
+    font-size: 19px;
+    letter-spacing: 2.5px;
+}
+
+/* Success view */
+#screen-success.screen-card {
+    background: #fdfaf5;
+    border: 1px solid rgba(153, 123, 77, 0.3);
+    border-radius: 22px;
+    box-shadow:
+        0 1px 2px rgba(10, 2, 18, 0.18),
+        0 18px 40px -18px rgba(10, 2, 18, 0.55);
+}
+
+#screen-success .festive-decor-bottom {
+    display: none;
+}
+
+.ticket-card {
+    border-color: rgba(153, 123, 77, 0.45);
+    box-shadow: 0 12px 28px -16px rgba(44, 18, 64, 0.45);
+}
+
+.ticket-header {
+    min-height: 3px;
+    height: 3px;
+    padding: 0;
+}
+
+/* Footer: lighter touch */
+.footer-divider .divider-line {
+    background: linear-gradient(90deg, transparent, rgba(153, 123, 77, 0.45), transparent);
+}
+
+.social-icon-link {
+    border-color: rgba(234, 198, 150, 0.25);
+    opacity: 0.85;
+}
+
+@media (max-width: 480px) {
+    .global-header {
+        margin-top: 6px;
+        margin-bottom: 18px;
+        gap: 12px;
+    }
+
+    .scratch-card-header,
+    .form-ticket-header {
+        padding-top: 20px;
+        letter-spacing: 3px;
+    }
+
+    .scratch-card-body {
+        padding: 12px 18px 22px 18px;
+    }
+
+    .card-campaign-title {
+        letter-spacing: 2.5px;
+    }
+
+    .card-campaign-subtitle {
+        letter-spacing: 1px;
+        margin-bottom: 18px;
+    }
+}
+
+/* ==========================================================================
+   SUCCESS SCREEN - VIOLET TICKET (applies to new claims and returning customers)
+   Scoped to #screen-success only. Layout, sizes and wording are unchanged.
+   Text that was dark only because the ticket was white is switched to its light
+   counterpart so it stays readable on violet (WCAG contrast); gold stays gold.
+   ========================================================================== */
+
+/* Outer area: no ivory panel; the page's deep violet velvet shows through */
+#screen-success.screen-card {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+#screen-success .success-title {
+    color: #fdfaf5;                       /* was brand purple on ivory */
+}
+
+#screen-success .success-icon-wrapper {
+    background: rgba(234, 198, 150, 0.12);
+    border: 1px solid rgba(201, 169, 106, 0.55);
+    color: #eac696;
+}
+
+/* Ticket: richer violet than the page, fine antique-gold edge, soft shadow */
+#screen-success .ticket-card {
+    background: linear-gradient(180deg, #4d2470 0%, #3d1a5a 100%);
+    border: 1px solid rgba(176, 141, 87, 0.65);
+    box-shadow:
+        0 1px 2px rgba(10, 2, 18, 0.3),
+        0 22px 44px -20px rgba(10, 2, 18, 0.75),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+#screen-success .ticket-header {
+    background: linear-gradient(90deg, #8a6c3f 0%, #c9a96a 50%, #8a6c3f 100%);
+}
+
+#screen-success .ticket-offer-caption {
+    color: #c9a96a;                       /* antique gold, lighter for small text */
+}
+
+#screen-success .ticket-percent {
+    background: linear-gradient(135deg, #b08d57 0%, #eac696 50%, #b08d57 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+#screen-success .ticket-instagram-instruction {
+    border-top-color: rgba(201, 169, 106, 0.35);
+}
+
+#screen-success .ticket-instagram-instruction .insta-text-line {
+    color: #c3b2d1;                       /* soft lilac-grey supporting text */
+}
+
+#screen-success .ticket-instagram-instruction .insta-handle-link {
+    color: #fdfaf5;
+}
+
+#screen-success .ticket-instagram-instruction .insta-handle-link:hover {
+    color: #eac696;
+}
+
+#screen-success .ticket-instagram-instruction .insta-icon {
+    color: #c9a96a;
+}
+
+/* Cut-out notches: filled with the page violet so they read as real cut-outs */
+#screen-success .ticket-divider {
+    border-bottom-color: rgba(201, 169, 106, 0.45);
+}
+
+#screen-success .ticket-divider .notch {
+    background: #2c1240;
+    border-color: rgba(176, 141, 87, 0.65);
+}
+
+#screen-success .ticket-footer {
+    background: rgba(20, 6, 32, 0.22);
+}
+
+#screen-success .card-supporting-phrase {
+    color: #c3b2d1;
+}
+
+#screen-success .ticket-terms {
+    color: #eac696;
+}
+
+#screen-success .ticket-code {
+    color: #fdfaf5;
+}
+
+@media (max-width: 480px) {
+}
+
+/* Top strip is a thin gold line, but grows to fit text (e.g. "OFFER EXPIRED") */
+#screen-success .ticket-header:not(:empty) {
+    height: auto;
+    min-height: 0;
+    padding: 6px 12px;
+}
+
+/* ==========================================================================
+   REM TYPOGRAPHY: buttons, labels and short emphasised text
+   (regular-weight paragraphs stay in Lato)
+   ========================================================================== */
+.btn,
+.btn-copy,
+.btn-back,
+.input-label,
+.offer-badge,
+.offer-desc,
+.coupon-label,
+.card-campaign-subtitle,
+.progress-text,
+.ticket-offer-caption,
+.ticket-instagram-instruction .insta-handle-link,
+.card-supporting-phrase,
+.offer-terms-line,
+.lookup-modal-title,
+.claimed-ticket-option,
+.toast,
+.demo-banner,
+.demo-chip,
+.dev-reset-button {
+    font-family: var(--font-heading);
+}
+
+.btn,
+.input-label,
+.ticket-instagram-instruction .insta-handle-link {
+    font-weight: 600;
+}
+
+.card-campaign-subtitle,
+.ticket-offer-caption,
+.offer-badge,
+.demo-chip {
+    font-weight: 700;
+}
+
+/* ==========================================================================
+   SUCCESS TICKET - SPACING & OFFER LAYOUT (no inner logo)
+   ========================================================================== */
+#screen-success .ticket-body {
+    padding: 30px 32px 4px 32px;
+}
+
+/* Only colour changes here; size/weight/spacing come from the existing caption rule */
+#screen-success .ticket-offer-caption {
+    color: #FFFFFF;
+    margin-bottom: 14px;
+}
+
+/* Offer name and discount on two balanced lines, existing gold gradient */
+#screen-success .ticket-percent {
+    margin: 0 0 26px 0;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+#screen-success .ticket-offer-name,
+#screen-success .ticket-offer-discount {
+    display: block;
+    background: linear-gradient(135deg, #b08d57 0%, #eac696 50%, #b08d57 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+#screen-success .ticket-offer-name {
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}
+
+#screen-success .ticket-offer-discount {
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    margin-top: 8px;
+}
+
+#screen-success .ticket-instagram-instruction {
+    margin-top: 0;
+    padding: 22px 0 24px 0;
+    gap: 5px;
+}
+
+#screen-success .ticket-footer {
+    padding: 18px 28px 20px 28px;
+}
+
+#screen-success .ticket-footer .card-supporting-phrase {
+    margin-top: 2px;
+}
+
+@media (max-width: 480px) {
+    #screen-success .ticket-body {
+        padding: 26px 20px 2px 20px;
+    }
+
+    #screen-success .ticket-offer-name {
+        font-size: 21px;
+    }
+
+    #screen-success .ticket-offer-discount {
+        font-size: 28px;
+    }
+
+    #screen-success .ticket-footer {
+        padding: 16px 18px 18px 18px;
+    }
+}
+
+/* ==========================================================================
+   SUCCESS TICKET - BREATHING ROOM (spacing only; no colour/font/text changes)
+   ========================================================================== */
+#screen-success .success-title {
+    margin-bottom: 22px;                  /* heading -> ticket */
+}
+
+#screen-success .ticket-card {
+    margin-bottom: 28px;                  /* ticket -> claimed list / footer */
+}
+
+#screen-success .ticket-body {
+    padding: 40px 36px 4px 36px;          /* more top room before the caption */
+}
+
+#screen-success .ticket-offer-caption {
+    margin-bottom: 20px;                  /* caption -> offer name */
+}
+
+#screen-success .ticket-offer-discount {
+    margin-top: 12px;                     /* offer name -> discount */
+}
+
+#screen-success .ticket-percent {
+    margin-bottom: 34px;                  /* discount -> separator */
+}
+
+#screen-success .ticket-instagram-instruction {
+    padding: 30px 0 32px 0;               /* around the Instagram section */
+    gap: 6px;
+}
+
+#screen-success .ticket-footer {
+    padding: 24px 32px 26px 32px;         /* around the validity text */
+}
+
+@media (max-width: 480px) {
+    #screen-success .success-title {
+        margin-bottom: 18px;
+    }
+
+    #screen-success .ticket-card {
+        margin-bottom: 22px;
+    }
+
+    #screen-success .ticket-body {
+        padding: 32px 22px 2px 22px;
+    }
+
+    #screen-success .ticket-offer-caption {
+        margin-bottom: 16px;
+    }
+
+    #screen-success .ticket-offer-discount {
+        margin-top: 10px;
+    }
+
+    #screen-success .ticket-percent {
+        margin-bottom: 28px;
+    }
+
+    #screen-success .ticket-instagram-instruction {
+        padding: 24px 0 26px 0;
+    }
+
+    #screen-success .ticket-footer {
+        padding: 20px 20px 22px 20px;
+    }
+}
+
+/* Even line breaks for wrapped ticket text (no orphaned last word on small screens) */
+#screen-success .ticket-footer .card-supporting-phrase,
+#screen-success .ticket-percent .ticket-offer-name {
+    text-wrap: balance;
+}

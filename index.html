@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Diya Gold &amp; Diamonds - Scratch &amp; Win!</title>
+    <meta name="description" content="Scratch and win an exclusive offer from Diya Gold & Diamonds.">
+    <meta name="theme-color" content="#2c1240">
+    <!-- Demo offers are active: keep out of search engines. Remove when approved offers go live. -->
+    <meta name="robots" content="noindex, nofollow">
+    <!-- Favicon: white Diya emblem on a Diya-purple tile (readable on light and dark browser tabs) -->
+    <link rel="icon" href="./assets/brand/favicon-64.png" type="image/png" sizes="64x64">
+    <link rel="apple-touch-icon" href="./assets/brand/favicon-64.png">
+    <!-- Brand typography: REM (local files, see @font-face in the stylesheet) for headings/labels, Lato for body text -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
+
+    <!-- Main Style Sheet -->
+    <link rel="stylesheet" href="style.css?v=8">
+
+    <style>
+        /* Premium Initialization Loader Overlay */
+        .init-loader-overlay {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at 50% 35%, #4a2268 0%, #2c1240 70%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 999999;
+            gap: 18px;
+        }
+
+        .init-spinner {
+            width: 44px;
+            height: 44px;
+            border: 3px solid rgba(234, 198, 150, 0.18);
+            border-radius: 50%;
+            border-top-color: #eac696;
+            animation: init-spin 1s linear infinite;
+        }
+
+        .init-text {
+            color: #fdfaf5;
+            font-family: 'Lato', sans-serif;
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            opacity: 0.85;
+        }
+
+        @keyframes init-spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Premium Loading Overlay -->
+    <div id="init-loader" class="init-loader-overlay">
+        <div class="init-spinner"></div>
+        <div class="init-text">Loading your Diya surprise...</div>
+    </div>
+
+    <!-- Confetti Canvas (renders overlays globally when triggered) -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Main Container -->
+    <main class="app-container">
+
+        <button id="btn-dev-reset" class="dev-reset-button" type="button" hidden>DEV RESET</button>
+
+        <!-- Global Header: official Diya Gold & Diamonds logo (white version for the dark background) -->
+        <header class="global-header">
+            <img src="assets/brand/diya-logo-white.png" alt="Diya Gold &amp; Diamonds" class="global-logo" width="93" height="112">
+        </header>
+
+        <!-- DEMO notice: shown only while the assigned offer is a temporary demo offer -->
+        <div class="demo-offer-flag demo-banner" role="note" hidden>
+            <strong>DEMO</strong> &middot; Sample offers for testing only. Not valid for redemption.
+        </div>
+
+        <!-- ==================== SCREEN 1: SCRATCH CARD PAGE ==================== -->
+        <section id="screen-scratch" class="screen-card active">
+            <div class="festive-decor-top-floral"></div>
+            <div class="screen-content">
+                <!-- Scratch Card Outer Container -->
+                <div class="scratch-card-outer">
+                    <div class="scratch-card-header">DIYA GOLD &amp; DIAMONDS</div>
+                    <div class="scratch-card-body">
+                        <!-- Gold gem ornament -->
+                        <div class="card-monogram">
+                            <img src="assets/brand/gem-ornament.svg" alt="" aria-hidden="true" class="monogram-icon">
+                        </div>
+
+                        <h1 class="card-campaign-title">Every Scratch Holds a Surprise</h1>
+                        <p class="card-campaign-subtitle">Unveil your special reward.</p>
+
+                        <div class="scratch-card-inner">
+                            <!-- Offer Layer (Revealed below) -->
+                            <div class="offer-reveal-layer">
+                                <div class="offer-badge">SPECIAL OFFER</div>
+                                <span class="demo-offer-flag demo-chip" hidden>DEMO OFFER</span>
+                                <h2 class="congrats-text" id="offer-congrats">CONGRATULATIONS</h2>
+                                <p class="offer-desc">YOUR EXCLUSIVE OFFER</p>
+                                <div class="offer-amount animate-pulse"></div>
+                                <div class="revealed-coupon" style="display: none;">
+                                    <span class="coupon-label">Coupon Code:</span>
+                                    <span class="coupon-code"></span>
+                                </div>
+                            </div>
+
+                            <!-- Congratulations Overlay (initially hidden) -->
+                            <div id="congrats-overlay" class="congrats-overlay hidden">
+                                <div class="congrats-overlay-content">
+                                    <img src="assets/brand/gem-ornament.svg" alt="" aria-hidden="true" class="congrats-overlay-gem">
+                                    <span class="demo-offer-flag demo-chip" hidden>DEMO OFFER</span>
+                                    <h2 class="congrats-overlay-title">CONGRATULATIONS</h2>
+                                    <p class="congrats-overlay-subtitle">YOUR EXCLUSIVE OFFER</p>
+                                    <div class="congrats-overlay-offer animate-pulse"></div>
+                                    <div class="congrats-overlay-coupon" style="display: none;">
+                                        <span class="coupon-label">Coupon Code:</span>
+                                        <span class="coupon-code"></span>
+                                    </div>
+                                    <button id="btn-scratch-continue" class="btn btn-primary btn-glow btn-small"
+                                        style="margin-top: 14px; width: 100%;">
+                                        <span>Claim Your Offer 🎁</span>
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+                                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                                            stroke-linecap="round" stroke-linejoin="round" class="btn-icon">
+                                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                                            <polyline points="12 5 19 12 12 19"></polyline>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Canvas Layer (Scratchable front) -->
+                            <canvas id="scratch-canvas" width="300" height="300" aria-label="Scratch card: scratch to reveal your offer"></canvas>
+                        </div>
+
+                        <!-- Offer terms (filled from the offer's `terms` in REWARD_POOL; hidden when empty) -->
+                        <p class="offer-terms-line card-terms" hidden></p>
+                    </div>
+                </div>
+
+                <!-- Scratch Progress Indicator / Continue Button -->
+                <div id="scratch-progress-area" class="scratch-progress-container">
+                    <div class="progress-bar-track">
+                        <div id="progress-bar-fill" class="progress-bar-fill" style="width: 0%;"></div>
+                    </div>
+                    <span id="scratch-progress-text" class="progress-text">Scratch: 0%</span>
+                </div>
+                <div id="scratch-continue-area" class="scratch-progress-container hidden"></div>
+            </div>
+        </section>
+
+        <!-- ==================== SCREEN 2: CONGRATULATIONS SCREEN ==================== -->
+        <section id="screen-instagram" class="screen-card hidden">
+            <div class="festive-decor-top-floral"></div>
+            <div class="screen-content congrats-step-card">
+                <!-- Back Button -->
+                <button class="btn-back" id="btn-back-to-scratch" title="Go back to scratch card">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                        class="back-icon">
+                        <line x1="19" y1="12" x2="5" y2="12"></line>
+                        <polyline points="12 19 5 12 12 5"></polyline>
+                    </svg>
+                    <span>Back</span>
+                </button>
+
+                <div class="monogram-container">
+                    <img src="assets/brand/gem-ornament.svg" alt="" aria-hidden="true" class="monogram-icon">
+                </div>
+
+                <!-- Congratulations Details -->
+                <div class="congrats-section animate-fade-in">
+                    <h2 class="congrats-title">🎉 CONGRATULATIONS!</h2>
+                    <p class="congrats-subtitle">You are eligible for an exclusive offer!</p>
+                    <div class="congrats-offer-amount animate-pulse"></div>
+                    <div class="congrats-coupon" style="display: none;">
+                        <span class="coupon-label">Coupon Code:</span>
+                        <span class="coupon-code"></span>
+                    </div>
+                </div>
+
+                <!-- Claim Button -->
+                <button id="btn-claim-offer" class="btn btn-primary btn-glow" style="margin-top: 10px;">
+                    <span>Claim My Offer 🎁</span>
+                </button>
+            </div>
+            <div class="festive-decor-bottom"></div>
+        </section>
+
+
+
+        <!-- ==================== SCREEN 3: CUSTOMER REGISTRATION FORM ==================== -->
+        <section id="screen-form" class="screen-card hidden">
+            <div class="festive-decor-top"></div>
+            <div class="screen-content">
+
+
+                <!-- Form wrapped in a ticket card visual style reference wrapper -->
+                <div class="form-ticket-card">
+                    <div class="form-ticket-header">CLAIM YOUR OFFER</div>
+                    <div class="form-ticket-body">
+                        <!-- Gold gem ornament at the top of the form -->
+                        <div class="form-monogram">
+                            <img src="assets/brand/gem-ornament.svg" alt="" aria-hidden="true" class="monogram-icon">
+                        </div>
+
+                        <h2 class="form-title">YOUR REWARD IS UNLOCKED</h2>
+                        <p class="form-subtitle">Share your details to claim your exclusive Diya Gold &amp; Diamonds offer</p>
+
+                        <div class="form-divider"></div>
+
+                        <form id="customer-form" novalidate>
+                            <!-- Name Group -->
+                            <div class="input-group">
+                                <label for="input-name" class="input-label">Full Name</label>
+                                <div class="input-field-wrapper">
+                                    <input type="text" id="input-name" class="input-field" placeholder="Your full name"
+                                        autocomplete="name" required>
+                                    <span class="error-message" id="error-name">Please enter your name</span>
+                                </div>
+                            </div>
+
+                            <!-- Mobile Group -->
+                            <div class="input-group">
+                                <label for="input-mobile" class="input-label">Mobile Number</label>
+                                <div class="input-field-wrapper">
+                                    <input type="tel" id="input-mobile" class="input-field"
+                                        placeholder="10-digit mobile number" maxlength="10" inputmode="numeric"
+                                        autocomplete="tel-national" required>
+                                    <span class="error-message" id="error-mobile">Please enter a valid 10-digit mobile
+                                        number</span>
+                                </div>
+                            </div>
+
+                            <!-- Email Group -->
+                            <div class="input-group">
+                                <label for="input-email" class="input-label">Email Address <span class="input-optional">(optional)</span></label>
+                                <div class="input-field-wrapper">
+                                    <input type="email" id="input-email" class="input-field"
+                                        placeholder="Email address (optional)" autocomplete="email">
+                                    <span class="error-message" id="error-email">Please enter a valid email address</span>
+                                </div>
+                            </div>
+
+                            <div class="form-divider"></div>
+
+                            <!-- Submit Button with loading state -->
+                            <button type="submit" id="btn-submit-form" class="btn btn-primary btn-claim-cta">
+                                <span class="btn-text">CLAIM OFFER</span>
+                                <div class="loader hidden" id="form-loader"></div>
+                            </button>
+
+                            <!-- Security details -->
+                            <p class="form-security-text">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    style="display: inline-block; vertical-align: middle; margin-right: 4px; opacity: 0.7;">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                                <span>Your information is secure.</span>
+                            </p>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== SCREEN 4: SUCCESS PAGE ==================== -->
+        <section id="screen-success" class="screen-card hidden">
+            <div class="festive-decor-top-floral"></div>
+            <div class="screen-content success-content">
+                <div class="success-icon-wrapper animate-bounce">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.5" class="success-svg">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                </div>
+
+                <h2 class="success-title">Offer Successfully Claimed!</h2>
+
+                <!-- Ticket Coupon Card -->
+                <div class="ticket-card animate-fade-in">
+                    <div class="ticket-header"></div>
+                    <div class="ticket-body">
+                        <span class="demo-offer-flag demo-chip" hidden>DEMO OFFER &middot; NOT VALID FOR REDEMPTION</span>
+                        <p class="ticket-offer-caption">Your exclusive offer</p>
+                        <div class="ticket-percent"></div>
+                        <div class="ticket-coupon-box" style="display: none;">
+                            <div class="ticket-code" id="success-coupon-code"></div>
+                            <button id="btn-copy-code" class="btn-copy" title="Copy coupon code">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                    stroke-linejoin="round" class="copy-svg">
+                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                                </svg>
+                                <span id="copy-text">Copy</span>
+                            </button>
+                        </div>
+
+                        <!-- Instagram Redemption Instruction (Appears ONLY on claimed active offer) -->
+                        <div class="ticket-instagram-instruction" id="ticket-instagram-instruction">
+                            <span class="insta-text-line">Follow us on Instagram</span>
+                            <a href="https://www.instagram.com/diyagoldanddiamonds/" target="_blank" rel="noopener noreferrer" class="insta-handle-link">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="insta-icon"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+                                <span>@diyagoldanddiamonds</span>
+                            </a>
+                            <span class="insta-text-line">to redeem the offer</span>
+                        </div>
+                    </div>
+                    <div class="ticket-divider">
+                        <div class="notch left"></div>
+                        <div class="notch right"></div>
+                    </div>
+                    <div class="ticket-footer">
+                        <!-- Offer terms (filled from the offer's `terms` in REWARD_POOL; hidden when empty) -->
+                        <p class="offer-terms-line ticket-terms" hidden></p>
+                        <p class="card-supporting-phrase" id="ticket-validity-phrase">GRAB YOUR OFFER - VALID ONLY FOR 10 DAYS!</p>
+                    </div>
+                </div>
+                <div id="claimed-ticket-list" class="claimed-ticket-list" aria-live="polite"></div>
+
+            </div>
+            <div class="festive-decor-bottom"></div>
+        </section>
+
+        <!-- Diya Gold & Diamonds Footer -->
+        <footer class="global-footer">
+            <div class="footer-divider">
+                <span class="divider-line"></span>
+                <span class="divider-diamond">◆</span>
+                <span class="divider-line"></span>
+            </div>
+
+
+            <div class="footer-website">
+                <a href="https://www.diyagoldanddiamonds.com/" target="_blank" rel="noopener noreferrer"
+                    class="footer-link">
+                    www.diyagoldanddiamonds.com
+                </a>
+            </div>
+
+            <div class="footer-socials">
+                <a href="https://www.instagram.com/diyagoldanddiamonds/" target="_blank" rel="noopener noreferrer"
+                    class="social-icon-link" aria-label="Diya Gold &amp; Diamonds on Instagram">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                    </svg>
+                </a>
+                <a href="https://www.facebook.com/diyagoldanddiamond" target="_blank" rel="noopener noreferrer"
+                    class="social-icon-link" aria-label="Diya Gold &amp; Diamonds on Facebook">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
+                    </svg>
+                </a>
+            </div>
+        </footer>
+
+    </main>
+
+    <!-- Claim Lookup Modal Dialog -->
+    <div id="modal-claim-lookup" class="lookup-modal-overlay hidden">
+        <div class="lookup-modal-card">
+            <button type="button" id="btn-close-lookup" class="lookup-modal-close" aria-label="Close modal">&times;</button>
+            <div class="lookup-modal-header">
+                <span class="lookup-modal-icon">🎫</span>
+                <h3 class="lookup-modal-title">Find Your Claimed Offer</h3>
+                <p class="lookup-modal-subtitle">Enter your registered 10-digit mobile number to view your claimed offer ticket.</p>
+            </div>
+            <form id="form-lookup-claim" class="lookup-modal-form" novalidate>
+                <div class="input-group">
+                    <label for="input-lookup-mobile" class="input-label">Mobile Number</label>
+                    <div class="input-field-wrapper">
+                        <input type="tel" id="input-lookup-mobile" class="input-field" placeholder="10-digit mobile number" maxlength="10" inputmode="numeric" required>
+                        <span class="error-message" id="error-lookup-mobile">Please enter a valid 10-digit mobile number</span>
+                    </div>
+                </div>
+                <button type="submit" id="btn-submit-lookup" class="btn btn-primary" style="margin-top: 14px; width: 100%;">
+                    <span class="btn-text">Check Claimed Ticket 🔍</span>
+                    <div class="loader hidden" id="lookup-loader"></div>
+                </button>
+            </form>
+            <div id="lookup-claim-results" class="claimed-ticket-list" aria-live="polite"></div>
+        </div>
+    </div>
+
+    <!-- Toast notifications container -->
+    <div id="toast-container"></div>
+
+
+    <!-- Client-side script -->
+    <script src="shared/claim-state.js?v=2"></script>
+    <script src="script.js?v=8"></script>
+</body>
+
+</html>
