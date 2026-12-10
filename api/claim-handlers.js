@@ -1,19 +1,31 @@
 "use strict";
 
+const crypto = require("crypto");
 const { normalizeIndianMobileNumber } = require("../shared/mobile-number");
 const defaultOfferCatalog = require("../shared/offer-catalog");
+const { STANDARD_PRIZE_LIMIT } = defaultOfferCatalog;
+
+const ALLOCATION_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const VISITOR_ID_PATTERN = /^[A-Za-z0-9_-]{4,64}$/;
+
+const BRANCHES = new Set([
+    "PERAMBRA",
+    "MUKKAM",
+    "THAMARASSERY",
+    "IRITTY",
+    "BALUSSERY",
+    "MEPAYYUR"
+]);
 
 const CLAIM_COLUMNS = `
     id, full_name, mobile_number, normalized_mobile_number, email,
-    offer, offer_id, claim_date_time, created_at
+    branch, offer, offer_id, claim_date_time, created_at
 `;
 
 function toClaim(row) {
     return {
         id: row.id,
-        fullName: row.full_name,
-        mobileNumber: row.mobile_number,
-        email: row.email,
+        branch: row.branch,
         offer: row.offer,
         offerId: row.offer_id,
         claimDateTime: row.claim_date_time || row.created_at
@@ -28,8 +40,219 @@ function sendDuplicate(res, row) {
     });
 }
 
-function createClaimHandlers(pool, { catalog = defaultOfferCatalog } = {}) {
-    const { getOfferById, resolveClaimableOffer } = catalog;
+function resolveAllocationSecret(explicitSecret) {
+    if (explicitSecret) return String(explicitSecret);
+    if (process.env.ALLOCATION_SECRET && process.env.ALLOCATION_SECRET.trim().length > 0) {
+        return process.env.ALLOCATION_SECRET.trim();
+    }
+    if (process.env.NODE_ENV === "production") {
+        throw new Error("ALLOCATION_SECRET environment variable is required in production.");
+    }
+    return "diya-local-dev-allocation-secret";
+}
+
+function signAllocationToken(visitorId, offerId, secret, nowMs = Date.now()) {
+    const payload = Buffer.from(JSON.stringify({ v: visitorId, o: offerId, iat: nowMs }), "utf8").toString("base64url");
+    const sig = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+    return `${payload}.${sig}`;
+}
+
+function verifyAllocationToken(token, visitorId, secret, nowMs = Date.now()) {
+    if (typeof token !== "string" || !VISITOR_ID_PATTERN.test(String(visitorId || ""))) {
+        return null;
+    }
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const [payloadB64, sigB64] = parts;
+    if (!payloadB64 || !sigB64) return null;
+
+    const expectedSig = crypto.createHmac("sha256", secret).update(payloadB64).digest("base64url");
+    const actualBuf = Buffer.from(sigB64, "utf8");
+    const expectedBuf = Buffer.from(expectedSig, "utf8");
+    if (actualBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(actualBuf, expectedBuf)) {
+        return null;
+    }
+
+    let parsed;
+    try {
+        parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    } catch {
+        return null;
+    }
+    if (!parsed || parsed.v !== visitorId || typeof parsed.o !== "string" || typeof parsed.iat !== "number") {
+        return null;
+    }
+    if (nowMs - parsed.iat > ALLOCATION_TOKEN_TTL_MS || parsed.iat > nowMs + 60 * 1000) {
+        return null;
+    }
+    return parsed;
+}
+
+function createClaimHandlers(pool, { catalog = defaultOfferCatalog, allocationSecret } = {}) {
+    const { getOfferById, resolveClaimableOffer, allocateOfferForCount, postLimitOffer } = catalog;
+    const visitorAllocations = new Map();
+    const secret = resolveAllocationSecret(allocationSecret);
+
+    async function getActiveClaimCount(queryFn) {
+        const countResult = await queryFn(
+            `SELECT COUNT(*)::int AS total
+             FROM public.claims
+             WHERE offer_id NOT LIKE 'demo_%'`
+        );
+        const row = countResult.rows && countResult.rows[0];
+        return row ? Number(row.total) || 0 : 0;
+    }
+
+    function parseCookieVisitorId(req) {
+        const cookieHeader = req && req.headers && req.headers.cookie;
+        if (typeof cookieHeader !== "string") return "";
+        const match = cookieHeader.match(/(?:^|;\s*)diya_vid=([^;]+)/);
+        if (!match) return "";
+        const val = decodeURIComponent(match[1]).trim();
+        return VISITOR_ID_PATTERN.test(val) ? val : "";
+    }
+
+    function setVisitorCookie(req, res, visitorKey) {
+        if (!res || typeof res.setHeader !== "function") return;
+        const isHttps = Boolean((req && req.secure) || (req && req.headers && req.headers["x-forwarded-proto"] === "https"));
+        const parts = [
+            `diya_vid=${encodeURIComponent(visitorKey)}`,
+            "Path=/",
+            "Max-Age=2592000",
+            "HttpOnly",
+            "SameSite=Lax"
+        ];
+        if (isHttps) parts.push("Secure");
+        res.setHeader("Set-Cookie", parts.join("; "));
+    }
+
+    async function persistVisitorAllocation(visitorKey, candidateOffer) {
+        try {
+            const existing = await pool.query(
+                `SELECT offer_id FROM public.visitor_allocations WHERE visitor_id = $1 LIMIT 1`,
+                [visitorKey]
+            );
+            if (existing.rows && existing.rows.length > 0) {
+                const stored = getOfferById(existing.rows[0].offer_id);
+                if (stored && stored.claimable) return stored;
+            }
+
+            await pool.query(
+                `INSERT INTO public.visitor_allocations (visitor_id, offer_id)
+                 VALUES ($1, $2)
+                 ON CONFLICT (visitor_id) DO NOTHING`,
+                [visitorKey, candidateOffer.id]
+            );
+
+            const afterInsert = await pool.query(
+                `SELECT offer_id FROM public.visitor_allocations WHERE visitor_id = $1 LIMIT 1`,
+                [visitorKey]
+            );
+            if (afterInsert.rows && afterInsert.rows.length > 0) {
+                const stored = getOfferById(afterInsert.rows[0].offer_id);
+                if (stored && stored.claimable) return stored;
+            }
+        } catch (err) {
+            // 42P01 = public.visitor_allocations migration not yet applied; fall back gracefully.
+            if (err && err.code !== "42P01") {
+                console.warn("[Visitor Allocation DB Fallback]", err.code || err.message);
+            }
+        }
+        return null;
+    }
+
+    async function allocatePrize(req, res) {
+        try {
+            const rawVisitorId = (req && req.body && req.body.visitorId)
+                || (req && req.query && req.query.visitorId)
+                || parseCookieVisitorId(req);
+            const visitorKey = typeof rawVisitorId === "string" ? rawVisitorId.trim() : "";
+            if (!VISITOR_ID_PATTERN.test(visitorKey)) {
+                return res.status(400).json({
+                    success: false,
+                    error: "INVALID_VISITOR_ID"
+                });
+            }
+
+            setVisitorCookie(req, res, visitorKey);
+
+            const claimedCount = await getActiveClaimCount((sql, params) => pool.query(sql, params));
+            if (claimedCount >= STANDARD_PRIZE_LIMIT && postLimitOffer) {
+                return res.status(200).json({
+                    success: true,
+                    offer: {
+                        id: postLimitOffer.id,
+                        label: postLimitOffer.label,
+                        isWinner: true
+                    },
+                    allocationToken: signAllocationToken(visitorKey, postLimitOffer.id, secret)
+                });
+            }
+
+            const existingToken = (req && req.body && req.body.allocationToken) || (req && req.query && req.query.allocationToken);
+            const verifiedExisting = verifyAllocationToken(existingToken, visitorKey, secret);
+            if (verifiedExisting) {
+                const tokenOffer = getOfferById(verifiedExisting.o);
+                if (tokenOffer && tokenOffer.claimable) {
+                    return res.status(200).json({
+                        success: true,
+                        offer: {
+                            id: tokenOffer.id,
+                            label: tokenOffer.label,
+                            isWinner: true
+                        },
+                        allocationToken: existingToken
+                    });
+                }
+            }
+
+            if (visitorAllocations.has(visitorKey)) {
+                const existingOffer = visitorAllocations.get(visitorKey);
+                return res.status(200).json({
+                    success: true,
+                    offer: {
+                        id: existingOffer.id,
+                        label: existingOffer.label,
+                        isWinner: true
+                    },
+                    allocationToken: signAllocationToken(visitorKey, existingOffer.id, secret)
+                });
+            }
+
+            const candidateOffer = allocateOfferForCount(claimedCount);
+            if (!candidateOffer) {
+                return res.status(503).json({
+                    success: false,
+                    error: "NO_OFFERS_AVAILABLE"
+                });
+            }
+
+            const persistedOffer = await persistVisitorAllocation(visitorKey, candidateOffer);
+            const allocated = persistedOffer || candidateOffer;
+
+            if (visitorAllocations.size >= 10000) {
+                const oldestKey = visitorAllocations.keys().next().value;
+                visitorAllocations.delete(oldestKey);
+            }
+            visitorAllocations.set(visitorKey, allocated);
+
+            return res.status(200).json({
+                success: true,
+                offer: {
+                    id: allocated.id,
+                    label: allocated.label,
+                    isWinner: true
+                },
+                allocationToken: signAllocationToken(visitorKey, allocated.id, secret)
+            });
+        } catch (error) {
+            console.error("[Allocate Prize Error]", error);
+            return res.status(500).json({
+                success: false,
+                error: "Failed to allocate prize. Please try again."
+            });
+        }
+    }
 
     async function getClaims(req, res) {
         try {
@@ -98,13 +321,21 @@ function createClaimHandlers(pool, { catalog = defaultOfferCatalog } = {}) {
             const fullName = body.fullName || body.name || body["Full Name"];
             const mobileNumber = body.mobileNumber || body.mobile || body.phone || body["Mobile Number"];
             const email = body.email || body.Email;
+            const branch = String(body.branch || body.Branch || "").trim().toUpperCase();
             const offerLabel = body.offer || body.Offer || body.reward;
             const offerId = body.offerId || body.offer_id;
 
-            if (!fullName || !mobileNumber) {
+            if (!fullName || !mobileNumber || !branch) {
                 return res.status(400).json({
                     success: false,
-                    error: "fullName and mobileNumber are required."
+                    error: "fullName, mobileNumber and branch are required."
+                });
+            }
+
+            if (!BRANCHES.has(branch)) {
+                return res.status(400).json({
+                    success: false,
+                    error: "INVALID_BRANCH"
                 });
             }
 
@@ -144,51 +375,95 @@ function createClaimHandlers(pool, { catalog = defaultOfferCatalog } = {}) {
             const rawDate = body.claimDateTime ? new Date(body.claimDateTime) : new Date();
             const claimDateTime = Number.isNaN(rawDate.getTime()) ? new Date() : rawDate;
             const selectedOffer = resolution.offer;
+            const visitorKey = typeof body.visitorId === "string" ? body.visitorId.trim() : "";
+            const verifiedToken = verifyAllocationToken(body.allocationToken, visitorKey, secret);
+            if (!verifiedToken || verifiedToken.o !== selectedOffer.id) {
+                return res.status(400).json({
+                    success: false,
+                    error: "INVALID_ALLOCATION_TOKEN",
+                    message: "Prize allocation could not be verified. Please refresh and try again."
+                });
+            }
 
-            const existing = await pool.query(
-                `SELECT ${CLAIM_COLUMNS}
-                 FROM public.claims
-                 WHERE normalized_mobile_number = $1 AND offer_id = $2
-                 LIMIT 1`,
-                [normalizedMobile, selectedOffer.id]
-            );
-            if (existing.rows.length > 0) return sendDuplicate(res, existing.rows[0]);
+            const runClaimInsert = async queryFn => {
+                const existing = await queryFn(
+                    `SELECT ${CLAIM_COLUMNS}
+                     FROM public.claims
+                     WHERE normalized_mobile_number = $1
+                     ORDER BY created_at DESC NULLS LAST, id DESC
+                     LIMIT 1`,
+                    [normalizedMobile]
+                );
+                if (existing.rows.length > 0) return { duplicateRow: existing.rows[0], effectiveOffer: null };
 
-            await pool.query(
-                `INSERT INTO public.claims
-                    (full_name, mobile_number, normalized_mobile_number, email, offer,
-                     offer_id, claim_date_time, created_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())`,
-                [
-                    cleanName,
-                    normalizedMobile,
-                    normalizedMobile,
-                    cleanEmail,
-                    selectedOffer.label,
-                    selectedOffer.id,
-                    claimDateTime
-                ]
-            );
+                const claimedCount = await getActiveClaimCount(queryFn);
+                const effectiveOffer = (claimedCount >= STANDARD_PRIZE_LIMIT && postLimitOffer)
+                    ? postLimitOffer
+                    : selectedOffer;
 
-            return res.status(200).json({ success: true, offerId: selectedOffer.id });
+                await queryFn(
+                    `INSERT INTO public.claims
+                        (full_name, mobile_number, normalized_mobile_number, email, branch, offer,
+                         offer_id, claim_date_time, created_at)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+                    [
+                        cleanName,
+                        normalizedMobile,
+                        normalizedMobile,
+                        cleanEmail,
+                        branch,
+                        effectiveOffer.label,
+                        effectiveOffer.id,
+                        claimDateTime
+                    ]
+                );
+                return { duplicateRow: null, effectiveOffer };
+            };
+
+            let claimResult;
+            if (typeof pool.connect === "function") {
+                const client = await pool.connect();
+                try {
+                    await client.query("BEGIN");
+                    await client.query("SELECT pg_advisory_xact_lock(hashtext('diya_campaign_claim_lock'))");
+                    claimResult = await runClaimInsert((sql, params) => client.query(sql, params));
+                    if (claimResult.duplicateRow) {
+                        await client.query("ROLLBACK");
+                    } else {
+                        await client.query("COMMIT");
+                    }
+                } catch (txError) {
+                    await client.query("ROLLBACK").catch(() => {});
+                    throw txError;
+                } finally {
+                    client.release();
+                }
+            } else {
+                claimResult = await runClaimInsert((sql, params) => pool.query(sql, params));
+            }
+
+            if (claimResult.duplicateRow) return sendDuplicate(res, claimResult.duplicateRow);
+
+            return res.status(200).json({
+                success: true,
+                offerId: claimResult.effectiveOffer.id,
+                offer: claimResult.effectiveOffer.label
+            });
         } catch (error) {
             if (error.code === "23505") {
                 try {
                     const body = req.body || {};
                     const mobile = body.mobileNumber || body.mobile || body.phone || body["Mobile Number"];
                     const normalizedMobile = normalizeIndianMobileNumber(mobile);
-                    const resolution = resolveClaimableOffer(
-                        body.offerId || body.offer_id,
-                        body.offer || body.Offer || body.reward
-                    );
 
-                    if (normalizedMobile && resolution.offer) {
+                    if (normalizedMobile) {
                         const existing = await pool.query(
                             `SELECT ${CLAIM_COLUMNS}
                              FROM public.claims
-                             WHERE normalized_mobile_number = $1 AND offer_id = $2
+                             WHERE normalized_mobile_number = $1
+                             ORDER BY created_at DESC NULLS LAST, id DESC
                              LIMIT 1`,
-                            [normalizedMobile, resolution.offer.id]
+                            [normalizedMobile]
                         );
                         if (existing.rows.length > 0) return sendDuplicate(res, existing.rows[0]);
                     }
@@ -197,14 +472,6 @@ function createClaimHandlers(pool, { catalog = defaultOfferCatalog } = {}) {
                     return res.status(500).json({
                         success: false,
                         error: "Failed to verify claim status. Please try again."
-                    });
-                }
-
-                if (error.constraint === "claims_mobile_number_key") {
-                    return res.status(409).json({
-                        success: false,
-                        error: "MOBILE_ONLY_CONSTRAINT_ACTIVE",
-                        message: "The database update required for multiple offers per customer is not complete."
                     });
                 }
             }
@@ -217,7 +484,7 @@ function createClaimHandlers(pool, { catalog = defaultOfferCatalog } = {}) {
         }
     }
 
-    return { getClaims, createClaim };
+    return { getClaims, createClaim, allocatePrize };
 }
 
-module.exports = { createClaimHandlers };
+module.exports = { createClaimHandlers, resolveAllocationSecret, signAllocationToken, verifyAllocationToken };

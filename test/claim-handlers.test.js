@@ -2,8 +2,11 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createClaimHandlers } = require("../api/claim-handlers");
+const { createClaimHandlers, resolveAllocationSecret, signAllocationToken } = require("../api/claim-handlers");
 const { createOfferCatalog } = require("../shared/offer-catalog");
+
+const TEST_ALLOCATION_SECRET = "test-allocation-secret";
+const TEST_VISITOR_ID = "visitor_test_1234";
 
 // Neutral fixture offers: the real Diya offers are configured separately in
 // shared/offer-catalog.js, so these tests do not depend on them.
@@ -15,7 +18,7 @@ const catalog = createOfferCatalog([
 ]);
 
 function handlers(pool) {
-    return createClaimHandlers(pool, { catalog });
+    return createClaimHandlers(pool, { catalog, allocationSecret: TEST_ALLOCATION_SECRET });
 }
 
 function makeResponse() {
@@ -39,6 +42,10 @@ function makePool(options = {}) {
     return {
         claims,
         async query(sql, values) {
+            if (/^\s*SELECT\s+COUNT/i.test(sql)) {
+                const total = claims.filter(row => !String(row.offer_id || "").startsWith("demo_")).length;
+                return { rows: [{ total }] };
+            }
             if (/^\s*SELECT/i.test(sql)) {
                 let rows = claims;
                 if (/normalized_mobile_number\s*=\s*\$1\s+AND\s+offer_id\s*=\s*\$2/i.test(sql)) {
@@ -51,7 +58,7 @@ function makePool(options = {}) {
             }
 
             assert.match(sql, /^\s*INSERT INTO public\.claims/i);
-            const [, mobileNumber, normalizedMobile, email, offer, offerId, claimDateTime] = values;
+            const [, mobileNumber, normalizedMobile, email, branch, offer, offerId, claimDateTime] = values;
             const duplicatePair = claims.find(row =>
                 row.normalized_mobile_number === normalizedMobile && row.offer_id === offerId);
             if (duplicatePair) {
@@ -73,6 +80,7 @@ function makePool(options = {}) {
                 mobile_number: mobileNumber,
                 normalized_mobile_number: normalizedMobile,
                 email,
+                branch,
                 offer,
                 offer_id: offerId,
                 claim_date_time: claimDateTime,
@@ -84,7 +92,12 @@ function makePool(options = {}) {
 }
 
 function postRequest(body) {
-    return { body, query: {} };
+    const visitorId = body.visitorId || TEST_VISITOR_ID;
+    const offerId = body.offerId || body.offer_id || (body.offer === "Shared Test Label" ? "test_shared_label_v2" : "test_offer_a_v1");
+    const allocationToken = body.allocationToken !== undefined
+        ? body.allocationToken
+        : signAllocationToken(visitorId, offerId, TEST_ALLOCATION_SECRET);
+    return { body: { branch: "PERAMBRA", visitorId, allocationToken, ...body }, query: {} };
 }
 
 test("creates a claim with canonical mobile and stable offer ID", async () => {
@@ -100,12 +113,62 @@ test("creates a claim with canonical mobile and stable offer ID", async () => {
     }), response);
 
     assert.equal(response.statusCode, 200);
-    assert.deepEqual(response.body, { success: true, offerId: "test_offer_a_v1" });
+    assert.deepEqual(response.body, { success: true, offerId: "test_offer_a_v1", offer: "Test Offer A" });
     assert.equal(pool.claims.length, 1);
     assert.equal(pool.claims[0].mobile_number, "9876543210");
     assert.equal(pool.claims[0].normalized_mobile_number, "9876543210");
+    assert.equal(pool.claims[0].branch, "PERAMBRA");
     assert.equal(pool.claims[0].offer_id, "test_offer_a_v1");
     assert.equal(pool.claims[0].offer, "Test Offer A");
+});
+
+test("requires a listed branch and stores normalized branch names", async () => {
+    const pool = makePool();
+    const { createClaim } = handlers(pool);
+    const missingResponse = makeResponse();
+
+    await createClaim({
+        body: {
+            fullName: "A Customer",
+            mobileNumber: "9876543210",
+            branch: "",
+            offerId: "test_offer_a_v1",
+            offer: "Test Offer A"
+        },
+        query: {}
+    }, missingResponse);
+
+    assert.equal(missingResponse.statusCode, 400);
+    assert.equal(missingResponse.body.success, false);
+    assert.equal(pool.claims.length, 0);
+
+    const invalidResponse = makeResponse();
+
+    await createClaim({
+        body: {
+            fullName: "A Customer",
+            mobileNumber: "9876543210",
+            branch: "Unknown",
+            offerId: "test_offer_a_v1",
+            offer: "Test Offer A"
+        },
+        query: {}
+    }, invalidResponse);
+
+    assert.equal(invalidResponse.statusCode, 400);
+    assert.equal(invalidResponse.body.error, "INVALID_BRANCH");
+
+    const validResponse = makeResponse();
+    await createClaim(postRequest({
+        fullName: "A Customer",
+        mobileNumber: "9876543210",
+        branch: "mukkam",
+        offerId: "test_offer_a_v1",
+        offer: "Test Offer A"
+    }), validResponse);
+
+    assert.equal(validResponse.statusCode, 200);
+    assert.equal(pool.claims[0].branch, "MUKKAM");
 });
 
 test("requires explicit offer ID for the ambiguous label but accepts the valid explicit ID", async () => {
@@ -170,31 +233,40 @@ test("rejects invalid mobile numbers, unknown offers and retired offer IDs", asy
     }
 });
 
-test("supports distinct offers for one customer and lists normalized customer claims", async () => {
+test("enforces strictly one claim per mobile number regardless of offer or visitorId", async () => {
     const pool = makePool();
     const { createClaim, getClaims } = handlers(pool);
-    for (const [offerId, offer] of [
-        ["test_offer_a_v1", "Test Offer A"],
-        ["test_offer_b_v1", "Test Offer B"]
-    ]) {
-        const response = makeResponse();
-        await createClaim(postRequest({
-            fullName: "A Customer",
-            mobileNumber: "9876543210",
-            offerId,
-            offer
-        }), response);
-        assert.equal(response.body.success, true);
-    }
+
+    const first = makeResponse();
+    await createClaim(postRequest({
+        fullName: "A Customer",
+        mobileNumber: "9876543210",
+        visitorId: "visitor_one",
+        offerId: "test_offer_a_v1",
+        offer: "Test Offer A"
+    }), first);
+    assert.equal(first.body.success, true);
+
+    // Different offerId and different visitorId with the SAME mobile number must be rejected
+    const second = makeResponse();
+    await createClaim(postRequest({
+        fullName: "Another Browser",
+        mobileNumber: "+91 98765 43210",
+        visitorId: "visitor_two",
+        offerId: "test_offer_b_v1",
+        offer: "Test Offer B"
+    }), second);
+    assert.equal(second.statusCode, 200);
+    assert.equal(second.body.success, false);
+    assert.equal(second.body.error, "ALREADY_CLAIMED");
+    assert.equal(second.body.claim.offerId, "test_offer_a_v1");
+    assert.equal(pool.claims.length, 1);
 
     const response = makeResponse();
     await getClaims({ query: { mobileNumber: "+91 98765 43210" } }, response);
     assert.equal(response.body.claimed, true);
-    assert.equal(response.body.claims.length, 2);
-    assert.deepEqual(
-        response.body.claims.map(claim => claim.offerId).sort(),
-        ["test_offer_a_v1", "test_offer_b_v1"]
-    );
+    assert.equal(response.body.claims.length, 1);
+    assert.equal(response.body.claim.offerId, "test_offer_a_v1");
 });
 
 test("prevents duplicate claims for the same customer and offer, including races", async () => {
@@ -225,24 +297,120 @@ test("prevents duplicate claims for the same customer and offer, including races
     assert.equal(responses.filter(response => response.body.error === "ALREADY_CLAIMED").length, 1);
 });
 
-test("reports the existing mobile-only constraint without mislabeling a different offer as duplicate", async () => {
-    const pool = makePool({ mobileOnlyUnique: true });
-    const { createClaim } = handlers(pool);
-    for (const [offerId, offer] of [["test_offer_a_v1", "Test Offer A"], ["test_offer_b_v1", "Test Offer B"]]) {
-        const response = makeResponse();
-        await createClaim(postRequest({
+test("serializes concurrent claims for the same mobile with different offers using advisory locks", async () => {
+    const basePool = makePool();
+    let lockChain = Promise.resolve();
+    const txPool = {
+        claims: basePool.claims,
+        async query(sql, values) {
+            return basePool.query(sql, values);
+        },
+        async connect() {
+            let releaseLock;
+            const prevLock = lockChain;
+            lockChain = new Promise(resolve => { releaseLock = resolve; });
+            return {
+                async query(sql, values) {
+                    if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql.trim())) return { rows: [] };
+                    if (/pg_advisory_xact_lock/i.test(sql)) {
+                        await prevLock;
+                        return { rows: [] };
+                    }
+                    return basePool.query(sql, values);
+                },
+                release() {
+                    releaseLock();
+                }
+            };
+        }
+    };
+
+    const { createClaim } = handlers(txPool);
+    const r1 = makeResponse();
+    const r2 = makeResponse();
+    await Promise.all([
+        createClaim(postRequest({
             fullName: "A Customer",
             mobileNumber: "9876543210",
-            offerId,
-            offer
-        }), response);
-        if (offerId === "test_offer_a_v1") {
-            assert.equal(response.body.success, true);
-        } else {
-            assert.equal(response.statusCode, 409);
-            assert.equal(response.body.error, "MOBILE_ONLY_CONSTRAINT_ACTIVE");
-        }
-    }
+            visitorId: "visitor_race_1",
+            offerId: "test_offer_a_v1",
+            offer: "Test Offer A"
+        }), r1),
+        createClaim(postRequest({
+            fullName: "A Customer",
+            mobileNumber: "9876543210",
+            visitorId: "visitor_race_2",
+            offerId: "test_offer_b_v1",
+            offer: "Test Offer B"
+        }), r2)
+    ]);
+
+    assert.equal(basePool.claims.length, 1);
+    assert.equal([r1, r2].filter(r => r.body.success).length, 1);
+    assert.equal([r1, r2].filter(r => r.body.error === "ALREADY_CLAIMED").length, 1);
+});
+
+test("rejects direct API claims with missing, invalid or tampered allocationToken", async () => {
+    const pool = makePool();
+    const { createClaim } = handlers(pool);
+
+    const missingTokenRes = makeResponse();
+    await createClaim(postRequest({
+        fullName: "A Customer",
+        mobileNumber: "9876543210",
+        offerId: "test_offer_a_v1",
+        offer: "Test Offer A",
+        allocationToken: ""
+    }), missingTokenRes);
+    assert.equal(missingTokenRes.statusCode, 400);
+    assert.equal(missingTokenRes.body.error, "INVALID_ALLOCATION_TOKEN");
+
+    const tamperedOfferRes = makeResponse();
+    await createClaim(postRequest({
+        fullName: "A Customer",
+        mobileNumber: "9876543210",
+        visitorId: "visitor_tamper",
+        offerId: "test_offer_b_v1",
+        offer: "Test Offer B",
+        allocationToken: signAllocationToken("visitor_tamper", "test_offer_a_v1", TEST_ALLOCATION_SECRET)
+    }), tamperedOfferRes);
+    assert.equal(tamperedOfferRes.statusCode, 400);
+    assert.equal(tamperedOfferRes.body.error, "INVALID_ALLOCATION_TOKEN");
+    assert.equal(pool.claims.length, 0);
+});
+
+test("does not expose customer PII (fullName, mobileNumber, email) in public claim responses", async () => {
+    const pool = makePool();
+    const { createClaim, getClaims } = handlers(pool);
+
+    await createClaim(postRequest({
+        fullName: "Sensitive Name",
+        mobileNumber: "9876543210",
+        email: "secret@example.com",
+        offerId: "test_offer_a_v1",
+        offer: "Test Offer A"
+    }), makeResponse());
+
+    const lookupRes = makeResponse();
+    await getClaims({ query: { mobileNumber: "9876543210" } }, lookupRes);
+    assert.equal(lookupRes.statusCode, 200);
+    assert.equal(lookupRes.body.claim.offerId, "test_offer_a_v1");
+    assert.equal(lookupRes.body.claim.branch, "PERAMBRA");
+    assert.equal("fullName" in lookupRes.body.claim, false);
+    assert.equal("mobileNumber" in lookupRes.body.claim, false);
+    assert.equal("email" in lookupRes.body.claim, false);
+
+    const dupRes = makeResponse();
+    await createClaim(postRequest({
+        fullName: "Sensitive Name",
+        mobileNumber: "9876543210",
+        offerId: "test_offer_a_v1",
+        offer: "Test Offer A"
+    }), dupRes);
+    assert.equal(dupRes.body.error, "ALREADY_CLAIMED");
+    assert.equal("fullName" in dupRes.body.claim, false);
+    assert.equal("mobileNumber" in dupRes.body.claim, false);
+    assert.equal("email" in dupRes.body.claim, false);
 });
 
 test("looks up one offer by normalized mobile and offer ID", async () => {
@@ -278,4 +446,207 @@ test("the default catalog rejects offers that are not in the Diya offer list", a
     assert.equal(response.statusCode, 400);
     assert.equal(response.body.error, "INVALID_OFFER_ID");
     assert.equal(pool.claims.length, 0);
+});
+
+test("allocatePrize persists across separate serverless instances via signed allocationToken and rejects invalid visitorId", async () => {
+    const validIds = new Set(["appachatti_v1", "frypan_v1", "tawa_v1", "push_chopper_v1"]);
+    const instance1 = createClaimHandlers(makePool(), { allocationSecret: TEST_ALLOCATION_SECRET });
+    const instance2 = createClaimHandlers(makePool(), { allocationSecret: TEST_ALLOCATION_SECRET });
+
+    const invalidRes = makeResponse();
+    await instance1.allocatePrize({ body: {}, query: {} }, invalidRes);
+    assert.equal(invalidRes.statusCode, 400);
+    assert.equal(invalidRes.body.error, "INVALID_VISITOR_ID");
+
+    const firstRes = makeResponse();
+    await instance1.allocatePrize({ body: { visitorId: "visitor_123" }, query: {} }, firstRes);
+    assert.equal(firstRes.statusCode, 200);
+    assert.equal(firstRes.body.success, true);
+    assert.ok(validIds.has(firstRes.body.offer.id));
+    assert.ok(firstRes.body.allocationToken);
+    assert.match(firstRes.body.offer.label, /^Congratulations! You've Won /);
+
+    // Separate serverless instance with empty in-memory Map restores the exact same prize via allocationToken
+    for (let i = 0; i < 5; i++) {
+        const repeatRes = makeResponse();
+        await instance2.allocatePrize({
+            body: { visitorId: "visitor_123", allocationToken: firstRes.body.allocationToken },
+            query: {}
+        }, repeatRes);
+        assert.equal(repeatRes.statusCode, 200);
+        assert.deepEqual(repeatRes.body.offer, firstRes.body.offer);
+        assert.equal(repeatRes.body.allocationToken, firstRes.body.allocationToken);
+    }
+});
+
+test("participants 1, 299, 300 receive standard prizes and participant 301+ receives Gold Coin", async () => {
+    const standardIds = new Set(["appachatti_v1", "frypan_v1", "tawa_v1", "push_chopper_v1"]);
+
+    for (const total of [0, 298, 299]) {
+        const pool = { async query() { return { rows: [{ total }] }; } };
+        const { allocatePrize } = createClaimHandlers(pool, { allocationSecret: TEST_ALLOCATION_SECRET });
+        const res = makeResponse();
+        await allocatePrize({ body: { visitorId: `visitor_${total}` }, query: {} }, res);
+        assert.equal(res.statusCode, 200);
+        assert.ok(standardIds.has(res.body.offer.id), `Expected standard prize at count ${total}`);
+    }
+
+    const limitPool = { async query() { return { rows: [{ total: 300 }] }; } };
+    const { allocatePrize } = createClaimHandlers(limitPool, { allocationSecret: TEST_ALLOCATION_SECRET });
+    const res301 = makeResponse();
+    await allocatePrize({ body: { visitorId: "visitor_301" }, query: {} }, res301);
+    assert.equal(res301.statusCode, 200);
+    assert.equal(res301.body.offer.id, "gold_coin_v1");
+    assert.equal(res301.body.offer.label, "Congratulations! You've Won a Gold Coin");
+});
+
+test("simultaneous claims around participant 300 never exceed 300 standard prizes", async () => {
+    const basePool = makePool();
+    for (let i = 0; i < 299; i++) {
+        basePool.claims.push({
+            id: i + 1,
+            full_name: `User ${i + 1}`,
+            mobile_number: `9000000${String(i).padStart(3, "0")}`,
+            normalized_mobile_number: `9000000${String(i).padStart(3, "0")}`,
+            email: "Not Provided",
+            branch: "PERAMBRA",
+            offer: "Congratulations! You've Won a Tawa",
+            offer_id: "tawa_v1",
+            claim_date_time: new Date(),
+            created_at: new Date()
+        });
+    }
+
+    let lockChain = Promise.resolve();
+    const txPool = {
+        claims: basePool.claims,
+        async query(sql, values) {
+            return basePool.query(sql, values);
+        },
+        async connect() {
+            let releaseLock;
+            const prevLock = lockChain;
+            lockChain = new Promise(resolve => { releaseLock = resolve; });
+            return {
+                async query(sql, values) {
+                    if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql.trim())) return { rows: [] };
+                    if (/pg_advisory_xact_lock/i.test(sql)) {
+                        await prevLock;
+                        return { rows: [] };
+                    }
+                    return basePool.query(sql, values);
+                },
+                release() {
+                    releaseLock();
+                }
+            };
+        }
+    };
+
+    const handler = createClaimHandlers(txPool, { allocationSecret: TEST_ALLOCATION_SECRET });
+    const allocA = makeResponse();
+    const allocB = makeResponse();
+    await handler.allocatePrize({ body: { visitorId: "visitor_300" }, query: {} }, allocA);
+    await handler.allocatePrize({ body: { visitorId: "visitor_301" }, query: {} }, allocB);
+
+    const claimA = makeResponse();
+    const claimB = makeResponse();
+    await Promise.all([
+        handler.createClaim({
+            body: {
+                fullName: "Participant 300",
+                mobileNumber: "9888800300",
+                branch: "PERAMBRA",
+                visitorId: "visitor_300",
+                offerId: allocA.body.offer.id,
+                offer: allocA.body.offer.label,
+                allocationToken: allocA.body.allocationToken
+            },
+            query: {}
+        }, claimA),
+        handler.createClaim({
+            body: {
+                fullName: "Participant 301",
+                mobileNumber: "9888800301",
+                branch: "MUKKAM",
+                visitorId: "visitor_301",
+                offerId: allocB.body.offer.id,
+                offer: allocB.body.offer.label,
+                allocationToken: allocB.body.allocationToken
+            },
+            query: {}
+        }, claimB)
+    ]);
+
+    assert.equal(claimA.body.success, true);
+    assert.equal(claimB.body.success, true);
+    assert.equal(basePool.claims.length, 301);
+    const standardCount = basePool.claims.filter(c => c.offer_id !== "gold_coin_v1").length;
+    const goldCoinCount = basePool.claims.filter(c => c.offer_id === "gold_coin_v1").length;
+    assert.equal(standardCount, 300);
+    assert.equal(goldCoinCount, 1);
+});
+
+test("resolveAllocationSecret requires ALLOCATION_SECRET in production without falling back to DATABASE_URL", () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.ALLOCATION_SECRET;
+    const prevDbUrl = process.env.DATABASE_URL;
+
+    try {
+        process.env.NODE_ENV = "production";
+        delete process.env.ALLOCATION_SECRET;
+        process.env.DATABASE_URL = "postgresql://user:pass@localhost/db";
+        assert.throws(() => resolveAllocationSecret(), /ALLOCATION_SECRET/i);
+
+        process.env.ALLOCATION_SECRET = "explicit-prod-secret-value";
+        assert.equal(resolveAllocationSecret(), "explicit-prod-secret-value");
+    } finally {
+        if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = prevNodeEnv;
+        if (prevSecret === undefined) delete process.env.ALLOCATION_SECRET;
+        else process.env.ALLOCATION_SECRET = prevSecret;
+        if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+        else process.env.DATABASE_URL = prevDbUrl;
+    }
+});
+
+test("allocatePrize persists in public.visitor_allocations across instances and uses HttpOnly cookie fallback", async () => {
+    const allocations = new Map();
+    const sharedPool = {
+        async query(sql, values) {
+            if (/SELECT\s+COUNT/i.test(sql)) return { rows: [{ total: 0 }] };
+            if (/FROM\s+public\.visitor_allocations/i.test(sql)) {
+                const offerId = allocations.get(values[0]);
+                return { rows: offerId ? [{ offer_id: offerId }] : [] };
+            }
+            if (/INSERT\s+INTO\s+public\.visitor_allocations/i.test(sql)) {
+                if (!allocations.has(values[0])) allocations.set(values[0], values[1]);
+                return { rowCount: 1, rows: [] };
+            }
+            return { rows: [] };
+        }
+    };
+
+    const instance1 = createClaimHandlers(sharedPool, { allocationSecret: TEST_ALLOCATION_SECRET });
+    const instance2 = createClaimHandlers(sharedPool, { allocationSecret: TEST_ALLOCATION_SECRET });
+
+    const headers1 = {};
+    const res1 = {
+        ...makeResponse(),
+        setHeader(k, v) { headers1[k] = v; }
+    };
+    await instance1.allocatePrize({ body: { visitorId: "visitor_persist_1" }, query: {}, headers: {} }, res1);
+    assert.equal(res1.statusCode, 200);
+    assert.match(headers1["Set-Cookie"], /diya_vid=visitor_persist_1/);
+    assert.match(headers1["Set-Cookie"], /HttpOnly/);
+
+    // Second instance with NO allocationToken and NO body visitorId (cookie fallback only)
+    const res2 = makeResponse();
+    await instance2.allocatePrize({
+        body: {},
+        query: {},
+        headers: { cookie: "diya_vid=visitor_persist_1" }
+    }, res2);
+    assert.equal(res2.statusCode, 200);
+    assert.deepEqual(res2.body.offer, res1.body.offer);
 });

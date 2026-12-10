@@ -3,51 +3,44 @@
    ========================================================================== */
 
 // --- CONFIGURATION SECTION ---
-const BACKEND_API_URL = (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')
-    ? "http://127.0.0.1:5000/api/claims"
+// Production and Express-hosted local pages use a same-origin API path. When
+// the page is previewed from a separate local static server, retain the page's
+// current hostname (including a LAN IP) and use the local API port instead of
+// incorrectly resolving /api against that preview server.
+const isLocalNetworkHost = hostname =>
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    /\.local$/i.test(hostname) ||
+    /^192\.168\./.test(hostname) ||
+    /^10\./.test(hostname) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname);
+const BACKEND_API_URL = isLocalNetworkHost(window.location.hostname) && window.location.port !== "5000"
+    ? `${window.location.protocol}//${window.location.hostname}:5000/api/claims`
     : "/api/claims";
+const BACKEND_ALLOCATE_URL = BACKEND_API_URL.replace(/\/api\/claims$/, "/api/allocate");
 // ==========================================================================
 // REWARD POOL CONFIGURATION
 //
-// TODO(DIYA OFFERS): enter the final Diya Gold & Diamonds offers here.
-// Every entry MUST also exist, with the same id and label text, in:
-//   - REWARD_POOL in diwali.js
+// Keep this list aligned (same id and label text) with:
 //   - DIYA_OFFERS in shared/offer-catalog.js (the server-side allow-list)
 // test/offer-pool-consistency.test.js fails if these lists drift apart.
 //
-// Each entry has:
-//   id         — Stable, never-reused offer ID (stored with every claim)
-//   label      — Display text shown in the scratch reveal and all UI elements (<br> allowed)
-//   coupon     — Coupon code string, or null. (Coupon display is currently switched off
-//                via SHOW_COUPON_CODE in applyRewardToDOM.)
-//   isWinner   — true if this is a real prize; false for "Better Luck" outcomes
-//   terms      — Optional short terms line shown under the scratch card and on the ticket
-//
-// Assignment behaviour (unchanged from the original campaign): each visitor is
-// given one entry at random, with equal probability, and keeps it on return visits.
-//
-// While this list is empty the page shows an "offers coming soon" state and
-// scratching is disabled. No placeholder offers are active.
+// Actual prize allocation (one prize per visitor; equal 25% probability for the
+// first 300 participants, Gold Coin from participant 301 onward) is performed
+// securely on the backend via /api/allocate.
 // ==========================================================================
-// ---- DEMO LABEL SWITCH ----
-// The offers below are TEMPORARY DEMO OFFERS, not approved promotions.
-// SHOW_DEMO_LABELS = false hides the visible DEMO banner/chips and the demo terms
-// line for design review only. Demo detection itself stays active (body[data-demo-offer],
-// console warning, demo_ offer ids in the database).
-// BEFORE ANY PUBLIC LAUNCH: replace the demo offers with approved ones, or set this to true.
-const SHOW_DEMO_LABELS = false;
-
 const REWARD_POOL = [
-    // TEMPORARY DEMO OFFERS: not approved live promotions. `demo: true` (and the
-    // "demo_" id prefix) marks them as demo; see SHOW_DEMO_LABELS above.
-    // Replace with the approved Diya offers before going live.
-    { id: "demo_gold_shopping_5pct_v1",        label: `Gold Shopping Special <br> 5% OFF`,  coupon: null, isWinner: true, demo: true, terms: "Demo offer only. Not valid for actual redemption." },
-    { id: "demo_diamond_celebration_10pct_v1", label: `Diamond Celebration <br> 10% OFF`,   coupon: null, isWinner: true, demo: true, terms: "Demo offer only. Not valid for actual redemption." },
-    { id: "demo_diya_exclusive_15pct_v1",      label: `Diya Exclusive Reward <br> 15% OFF`, coupon: null, isWinner: true, demo: true, terms: "Demo offer only. Not valid for actual redemption." },
+    { id: "appachatti_v1",   label: "Congratulations! You've Won an Appachatti",  coupon: null, isWinner: true },
+    { id: "frypan_v1",       label: "Congratulations! You've Won a Frypan",       coupon: null, isWinner: true },
+    { id: "tawa_v1",         label: "Congratulations! You've Won a Tawa",         coupon: null, isWinner: true },
+    { id: "push_chopper_v1", label: "Congratulations! You've Won a Push Chopper", coupon: null, isWinner: true },
+    { id: "gold_coin_v1",    label: "Congratulations! You've Won a Gold Coin",    coupon: null, isWinner: true }
 ];
 
 // Holds the ONE reward assigned for this session. Set once on page load.
 let sessionReward = null;
+let allocationFailed = false;
 
 const DEV_MODE = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
 
@@ -115,6 +108,10 @@ function getRewardLabelStorageKey() {
 
 function getRewardCouponStorageKey() {
     return `diya_campaign_reward_coupon_${visitorId || "fallback"}`;
+}
+
+function getRewardTokenStorageKey() {
+    return `diya_campaign_alloc_token_${visitorId || "fallback"}`;
 }
 
 /**
@@ -288,6 +285,7 @@ function clearLocalState() {
             safeStorage.removeItem(getRewardStorageKey());
             safeStorage.removeItem(getRewardLabelStorageKey());
             safeStorage.removeItem(getRewardCouponStorageKey());
+            safeStorage.removeItem(getRewardTokenStorageKey());
             safeStorage.removeItem(getRevealedStorageKey());
             const assignedClaimKey = getClaimedStorageKey(assignedRewardId);
             const assignedClaimAtKey = getClaimedAtStorageKey(assignedRewardId);
@@ -310,7 +308,7 @@ function clearLocalState() {
 /**
  * Resolves visitor identity and assigns or restores their campaign reward.
  */
-function initializeReward() {
+async function initializeReward() {
     // 1. Resolve or generate visitorId
     try {
         visitorId = safeStorage.getItem(VISITOR_KEY);
@@ -326,14 +324,19 @@ function initializeReward() {
         if (!visitorId) visitorId = "fallback";
     }
 
-    // 2. Resolve existing reward or pick a new one for this visitor
+    let savedRewardId = null;
+    let savedRewardLabel = null;
+    let savedRewardCoupon = null;
+    let savedAllocationToken = null;
+
+    // 2. Restore existing reward if already assigned to this visitor
     try {
-        const savedRewardId = safeStorage.getItem(getRewardStorageKey());
-        const savedRewardLabel = safeStorage.getItem(getRewardLabelStorageKey());
-        const savedRewardCoupon = safeStorage.getItem(getRewardCouponStorageKey());
+        savedRewardId = safeStorage.getItem(getRewardStorageKey());
+        savedRewardLabel = safeStorage.getItem(getRewardLabelStorageKey());
+        savedRewardCoupon = safeStorage.getItem(getRewardCouponStorageKey());
+        savedAllocationToken = safeStorage.getItem(getRewardTokenStorageKey());
 
         if (savedRewardId) {
-            // A. If user has ALREADY claimed their reward, preserve what they claimed
             if (isClaimedState(savedRewardId)) {
                 const claimedPoolReward = REWARD_POOL.find(item => item.id === savedRewardId);
                 if (claimedPoolReward) {
@@ -352,17 +355,17 @@ function initializeReward() {
                     return;
                 }
             } else {
-                // B. Unclaimed visitor: strictly validate against active REWARD_POOL
                 const foundReward = REWARD_POOL.find(item => item.id === savedRewardId);
-                if (foundReward) {
+                if (foundReward && savedAllocationToken) {
                     sessionReward = foundReward;
                     console.log("[Diya] Restored active reward for visitor:", sessionReward.label);
                     return;
                 } else {
-                    // Previously assigned reward is no longer active in REWARD_POOL.
-                    // Clear previous scratch reveal state so visitor gets a fresh card with an active offer.
                     safeStorage.removeItem(getRevealedStorageKey());
-                    console.log("[Diya] Saved reward was retired from pool. Re-assigning an active offer.");
+                    safeStorage.removeItem(getRewardStorageKey());
+                    safeStorage.removeItem(getRewardLabelStorageKey());
+                    safeStorage.removeItem(getRewardTokenStorageKey());
+                    console.log("[Diya] Previous reward is no longer active or lacks allocation token. Requesting backend allocation.");
                 }
             }
         }
@@ -370,27 +373,51 @@ function initializeReward() {
         console.warn("[Diya] Error accessing storage for saved reward:", e);
     }
 
-    // No offers configured yet: leave sessionReward empty so the page shows the
-    // "offers coming soon" state instead of assigning anything.
-    if (REWARD_POOL.length === 0) {
-        sessionReward = null;
-        console.warn("[Diya] REWARD_POOL is empty. Add the approved Diya offers in script.js (see TODO(DIYA OFFERS)).");
-        return;
-    }
-
-    // Select a random reward from REWARD_POOL if none saved
-    const idx = Math.floor(Math.random() * REWARD_POOL.length);
-    sessionReward = REWARD_POOL[idx];
-
+    // 3. Allocate a single prize securely on the backend
     try {
-        safeStorage.setItem(getRewardStorageKey(), sessionReward.id);
-        safeStorage.setItem(getRewardLabelStorageKey(), sessionReward.label);
-        if (sessionReward.coupon) {
-            safeStorage.setItem(getRewardCouponStorageKey(), sessionReward.coupon);
+        allocationFailed = false;
+        const controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+        const timer = setTimeout(() => {
+            if (controller) controller.abort();
+        }, 15000);
+
+        const response = await fetch(BACKEND_ALLOCATE_URL, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                visitorId,
+                allocationToken: savedAllocationToken || undefined
+            }),
+            signal: controller ? controller.signal : undefined
+        }).finally(() => clearTimeout(timer));
+
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || !data.success || !data.offer || !data.offer.id || !data.allocationToken) {
+            throw new Error((data && data.error) || "Prize allocation failed.");
         }
-        console.log("[Diya] Assigned NEW reward for visitor:", sessionReward.label);
-    } catch (e) {
-        console.warn("[Diya] Error saving reward to storage:", e);
+
+        const matchedPoolOffer = REWARD_POOL.find(item => item.id === data.offer.id);
+        sessionReward = matchedPoolOffer || {
+            id: data.offer.id,
+            label: data.offer.label,
+            coupon: null,
+            isWinner: true
+        };
+
+        try {
+            safeStorage.setItem(getRewardStorageKey(), sessionReward.id);
+            safeStorage.setItem(getRewardLabelStorageKey(), sessionReward.label);
+            safeStorage.setItem(getRewardTokenStorageKey(), data.allocationToken);
+            console.log("[Diya] Backend assigned prize for visitor:", sessionReward.label);
+        } catch (e) {
+            console.warn("[Diya] Error saving reward to storage:", e);
+        }
+    } catch (err) {
+        console.error("[Diya] Backend prize allocation failed:", err);
+        allocationFailed = true;
+        sessionReward = null;
     }
 }
 
@@ -446,30 +473,13 @@ function renderTicketOffer(el, label) {
  */
 function applyRewardToDOM() {
     const r = sessionReward;
-    if (!r) return; // No offers configured yet (see REWARD_POOL TODO)
-
-    // ---- Demo identification (always active) ----
-    // Temporary demo offers are flagged `demo: true`, or recognised by a "demo_" offer id
-    // when restored from the database.
-    const isDemoOffer = Boolean(r.demo || /^demo_/.test(String(r.id || "")));
-    const showDemoLabels = isDemoOffer && SHOW_DEMO_LABELS;
-    document.body.dataset.demoOffer = isDemoOffer ? "true" : "false";
-    if (isDemoOffer) {
-        console.warn("[Diya] DEMO offer active (" + r.id + "): not an approved promotion. Visible DEMO labels are " +
-            (SHOW_DEMO_LABELS ? "on" : "hidden (SHOW_DEMO_LABELS = false)") + ". Do not launch publicly with demo offers.");
-    }
+    if (!r) return;
 
     // ---- Offer terms lines (scratch card + success ticket) ----
-    // Shown only when the offer defines `terms`. Demo-offer terms follow SHOW_DEMO_LABELS.
-    const showTerms = Boolean(r.terms) && (!isDemoOffer || showDemoLabels);
+    const showTerms = Boolean(r.terms);
     document.querySelectorAll(".offer-terms-line").forEach(el => {
         el.textContent = showTerms ? r.terms : "";
         el.hidden = !showTerms;
-    });
-
-    // ---- DEMO label (banner + chips) ----
-    document.querySelectorAll(".demo-offer-flag").forEach(el => {
-        el.hidden = !showDemoLabels;
     });
 
     // ---- Offer label elements (always updated) ----
@@ -545,7 +555,7 @@ function applyRewardToDOM() {
     }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
     
     // --- Screen Navigation Elements ---
     const screenScratch = document.getElementById("screen-scratch");
@@ -584,6 +594,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const inputName = document.getElementById("input-name");
     const inputMobile = document.getElementById("input-mobile");
     const inputEmail = document.getElementById("input-email");
+    const inputBranch = document.getElementById("input-branch");
+    const branchSelectTrigger = document.getElementById("branch-select-trigger");
+    const branchSelectValue = document.getElementById("branch-select-value");
+    const branchOptions = document.getElementById("branch-options");
     const btnSubmitForm = document.getElementById("btn-submit-form");
     const formLoader = document.getElementById("form-loader");
     const btnInstagramFollow = document.getElementById("btn-instagram-follow");
@@ -733,22 +747,49 @@ document.addEventListener("DOMContentLoaded", () => {
             scratchContinueArea.classList.add("hidden");
         }
 
-        // Ensure proper resolutions for retina / high-DPI screens
-        const size = 300; 
-        canvas.width = size;
-        canvas.height = size;
-
-        // Draw Cover Layer
-        drawScratchCover();
+        // Size the canvas backing bitmap to match the rendered container aspect ratio
+        // so the cover artwork is never stretched on desktop (1:1) or mobile (7:9).
+        syncScratchCanvasSize({ redraw: true });
 
         // Web fonts may finish loading after the first paint. Redraw the cover once
         // they are ready, but only if the visitor has not started scratching.
         if (document.fonts && document.fonts.ready) {
             document.fonts.ready.then(() => {
-                if (!hasScratched && !isRevealed) drawScratchCover();
+                if (!hasScratched && !isRevealed) {
+                    syncScratchCanvasSize({ redraw: false });
+                    drawScratchCover();
+                }
             });
         }
     }
+
+    function syncScratchCanvasSize({ redraw = true } = {}) {
+        const container = canvas.parentElement;
+        const rect = container ? container.getBoundingClientRect() : canvas.getBoundingClientRect();
+        const cssWidth = rect.width || 260;
+        const cssHeight = rect.height || 260;
+        const targetWidth = 300;
+        const targetHeight = Math.max(1, Math.round(targetWidth * (cssHeight / cssWidth)));
+
+        if (canvas.width === targetWidth && canvas.height === targetHeight) {
+            if (redraw && !isRevealed) drawScratchCover();
+            return false;
+        }
+
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+
+        if (redraw && !isRevealed) {
+            drawScratchCover();
+        }
+        return true;
+    }
+
+    window.addEventListener("resize", () => {
+        if (!hasScratched && !isRevealed) {
+            syncScratchCanvasSize({ redraw: true });
+        }
+    });
 
     /**
      * Shown while REWARD_POOL is empty: the cover is drawn, scratching is locked
@@ -756,9 +797,7 @@ document.addEventListener("DOMContentLoaded", () => {
      */
     function showOffersComingSoonState() {
         isRevealed = false;
-        canvas.width = 300;
-        canvas.height = 300;
-        drawScratchCover();
+        syncScratchCanvasSize({ redraw: true });
         canvas.style.pointerEvents = "none";
         canvas.style.cursor = "default";
         if (congratsOverlay) {
@@ -767,7 +806,11 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (scratchProgressArea) scratchProgressArea.classList.remove("hidden");
         if (progressBarFill) progressBarFill.style.width = "0%";
-        if (scratchProgressText) scratchProgressText.innerText = "Exciting offers are coming soon. Please check back shortly.";
+        if (scratchProgressText) {
+            scratchProgressText.innerText = allocationFailed
+                ? "Unable to load your surprise right now. Please check your connection and refresh."
+                : "Exciting offers are coming soon. Please check back shortly.";
+        }
     }
 
     function drawSparkle(x, y, r, alpha) {
@@ -870,12 +913,12 @@ document.addEventListener("DOMContentLoaded", () => {
         if ("letterSpacing" in ctx) ctx.letterSpacing = "2px";
 
         ctx.fillStyle = "#fdfaf5";
-        ctx.font = "600 18px 'REM', 'Lato', Arial, sans-serif";
+        ctx.font = "600 18px 'REM', 'Rethink Sans', Arial, sans-serif";
         ctx.fillText("SCRATCH TO REVEAL", centerX, centerY + 34);
 
         if ("letterSpacing" in ctx) ctx.letterSpacing = "1.5px";
         ctx.fillStyle = "#eac696";
-        ctx.font = "700 10px 'REM', 'Lato', Arial, sans-serif";
+        ctx.font = "700 10px 'REM', 'Rethink Sans', Arial, sans-serif";
         ctx.fillText("YOUR DIYA SURPRISE AWAITS", centerX, centerY + 58);
 
         ctx.restore();
@@ -1027,19 +1070,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // Attach Scratch Canvas Event Listeners cleanly with touch/pointer interruption handling
-    canvas.addEventListener("mousedown", startScratching);
-    canvas.addEventListener("mousemove", scratch);
-    window.addEventListener("mouseup", stopScratching);
-
-    canvas.addEventListener("touchstart", (e) => {
-        if (e.cancelable) e.preventDefault();
-        startScratching(e);
-    }, { passive: false });
-    canvas.addEventListener("touchmove", scratch, { passive: false });
-    window.addEventListener("touchend", stopScratching);
-    window.addEventListener("touchcancel", stopScratching);
-
+    // Attach Scratch Canvas Event Listeners without duplicating touch + pointer events
     if (window.PointerEvent) {
         canvas.addEventListener("pointerdown", (e) => {
             if (e.pointerType === "touch" && e.cancelable) e.preventDefault();
@@ -1048,6 +1079,18 @@ document.addEventListener("DOMContentLoaded", () => {
         canvas.addEventListener("pointermove", scratch);
         window.addEventListener("pointerup", stopScratching);
         window.addEventListener("pointercancel", stopScratching);
+    } else {
+        canvas.addEventListener("mousedown", startScratching);
+        canvas.addEventListener("mousemove", scratch);
+        window.addEventListener("mouseup", stopScratching);
+
+        canvas.addEventListener("touchstart", (e) => {
+            if (e.cancelable) e.preventDefault();
+            startScratching(e);
+        }, { passive: false });
+        canvas.addEventListener("touchmove", scratch, { passive: false });
+        window.addEventListener("touchend", stopScratching);
+        window.addEventListener("touchcancel", stopScratching);
     }
 
     // ==========================================================================
@@ -1187,6 +1230,49 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
+    function closeBranchOptions() {
+        if (!branchOptions || !branchSelectTrigger) return;
+        branchOptions.classList.add("hidden");
+        branchSelectTrigger.setAttribute("aria-expanded", "false");
+        branchOptions.closest(".branch-select-wrapper").classList.remove("is-open");
+    }
+
+    if (branchSelectTrigger && branchOptions && inputBranch) {
+        branchSelectTrigger.addEventListener("click", () => {
+            const isOpen = !branchOptions.classList.contains("hidden");
+            if (isOpen) {
+                closeBranchOptions();
+            } else {
+                branchOptions.classList.remove("hidden");
+                branchSelectTrigger.setAttribute("aria-expanded", "true");
+                branchOptions.closest(".branch-select-wrapper").classList.add("is-open");
+            }
+        });
+
+        branchOptions.addEventListener("click", event => {
+            const option = event.target.closest(".branch-option");
+            if (!option) return;
+
+            const branch = option.dataset.branch;
+            inputBranch.value = branch;
+            branchSelectValue.textContent = branch;
+            branchSelectTrigger.classList.remove("invalid");
+            branchOptions.querySelectorAll(".branch-option").forEach(item => {
+                item.setAttribute("aria-selected", String(item === option));
+            });
+            closeBranchOptions();
+            branchSelectTrigger.focus();
+        });
+
+        document.addEventListener("click", event => {
+            if (!event.target.closest(".branch-select-wrapper")) closeBranchOptions();
+        });
+
+        document.addEventListener("keydown", event => {
+            if (event.key === "Escape") closeBranchOptions();
+        });
+    }
+
     // Clean formatting inputs for numbers
     inputMobile.addEventListener("input", (e) => {
         // Strip non-numbers
@@ -1209,6 +1295,49 @@ document.addEventListener("DOMContentLoaded", () => {
         return fetch(url, { ...options, signal })
             .finally(() => clearTimeout(timer));
     };
+
+    function createClaimRequestError(message, { code, status } = {}) {
+        const error = new Error(message);
+        error.code = code;
+        error.status = status;
+        return error;
+    }
+
+    function claimSubmissionMessage(error) {
+        if (error && error.name === "AbortError") {
+            return "The request timed out. Please try again.";
+        }
+        if (error instanceof TypeError) {
+            return isLocalNetworkHost(window.location.hostname)
+                ? "Cannot reach the local server. Make sure this phone and computer are on the same Wi-Fi and the server is running."
+                : "Unable to reach the server. Please check your connection and try again.";
+        }
+        if (error && (error.status === 503 || error.code === "DATABASE_NOT_READY")) {
+            return "The service is temporarily unavailable. Please try again shortly.";
+        }
+        if (error && error.status >= 500) {
+            return "The server could not save your claim. Please try again.";
+        }
+        if (error && error.code === "MOBILE_ONLY_CONSTRAINT_ACTIVE") {
+            return "This offer cannot be claimed until the database update is complete.";
+        }
+        if (error && error.code === "INVALID_BRANCH") {
+            return "Please select a valid Diya branch and try again.";
+        }
+        if (error && error.code === "INVALID_MOBILE_NUMBER") {
+            return "Please enter a valid 10-digit mobile number.";
+        }
+        if (error && error.code === "INVALID_ALLOCATION_TOKEN") {
+            return "Your prize session expired. Please refresh the page and try again.";
+        }
+        if (error && (error.code === "INVALID_OFFER_ID" || error.code === "RETIRED_OFFER_ID" || error.code === "UNKNOWN_OFFER")) {
+            return "This offer is no longer available. Please refresh the page.";
+        }
+        if (error && error.status >= 400) {
+            return "Please review your details and try again.";
+        }
+        return "Unable to submit your claim. Please try again.";
+    }
 
     function handleFormSubmit(e) {
         e.preventDefault();
@@ -1233,9 +1362,10 @@ document.addEventListener("DOMContentLoaded", () => {
             inputName.classList.remove("invalid");
         }
 
-        // Validate Mobile Number (Exactly 10 digits)
+        // Validate Mobile Number (Valid 10-digit Indian mobile number starting with 6-9)
         const mobileVal = inputMobile.value.trim();
-        if (mobileVal.length !== 10 || !/^\d{10}$/.test(mobileVal)) {
+        const normalizedMobile = window.DiyaClaimState && window.DiyaClaimState.normalizeMobileNumber(mobileVal);
+        if (!normalizedMobile) {
             inputMobile.classList.add("invalid");
             isValid = false;
         } else {
@@ -1249,6 +1379,15 @@ document.addEventListener("DOMContentLoaded", () => {
             isValid = false;
         } else {
             inputEmail.classList.remove("invalid");
+        }
+
+        // Validate Branch
+        const branchVal = inputBranch.value;
+        if (!branchVal) {
+            branchSelectTrigger.classList.add("invalid");
+            isValid = false;
+        } else {
+            branchSelectTrigger.classList.remove("invalid");
         }
 
         if (!isValid) {
@@ -1274,7 +1413,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         const nameVal = inputName.value.trim();
-        const mobileValFinal = inputMobile.value.trim();
+        const mobileValFinal = normalizedMobile || inputMobile.value.trim();
         const emailValFinal = emailVal !== "" ? emailVal : "Not Provided";
 
         // Submit the canonical claim fields to PostgreSQL.
@@ -1282,8 +1421,11 @@ document.addEventListener("DOMContentLoaded", () => {
             fullName: nameVal,
             mobileNumber: mobileValFinal,
             email: emailValFinal,
+            branch: branchVal,
             offer: offerVal,
             offerId: sessionReward ? sessionReward.id : "",
+            visitorId: visitorId || "",
+            allocationToken: safeStorage.getItem(getRewardTokenStorageKey()) || "",
             claimDateTime: formattedClaimDateTime
         };
 
@@ -1295,21 +1437,36 @@ document.addEventListener("DOMContentLoaded", () => {
             },
             body: JSON.stringify(claimPayload)
         }, 15000)
-        .then(response => {
+        .then(async response => {
+            const data = await response.json().catch(() => null);
             if (!response.ok) {
-                throw new Error("HTTP error " + response.status);
+                throw createClaimRequestError(
+                    data && data.message ? data.message : "Claim request failed.",
+                    { code: data && data.error, status: response.status }
+                );
             }
-            return response.json();
+            return data;
         })
         .then(data => {
             if (data && data.success) {
+                const effectiveOfferId = data.offerId || (sessionReward && sessionReward.id);
+                if (effectiveOfferId && (!sessionReward || sessionReward.id !== effectiveOfferId)) {
+                    const matched = REWARD_POOL.find(item => item.id === effectiveOfferId);
+                    sessionReward = matched || {
+                        id: effectiveOfferId,
+                        label: data.offer || (sessionReward && sessionReward.label) || "",
+                        coupon: null,
+                        isWinner: true
+                    };
+                    applyRewardToDOM();
+                }
                 // Persist successfully claimed state & show success ticket screen
-                setClaimedState(mobileValFinal, sessionReward && sessionReward.id);
+                setClaimedState(mobileValFinal, effectiveOfferId);
                 showScreen(screenSuccess);
                 triggerConfetti();
             } else if (data && data.error === "ALREADY_CLAIMED") {
                 if (data.claim) {
-                    handleDbClaimedOffer(data.claim, "Welcome back! Displaying your claimed offer from DB.");
+                    handleDbClaimedOffer(data.claim, "Welcome back! Displaying your claimed offer from DB.", mobileValFinal);
                 } else {
                     fetchClaimByMobile(mobileValFinal).catch(() => {
                         inputMobile.classList.add("invalid");
@@ -1322,13 +1479,18 @@ document.addEventListener("DOMContentLoaded", () => {
                     });
                 }
             } else {
-                throw new Error(data && data.error ? data.error : "Submission unsuccessful");
+                throw createClaimRequestError(
+                    data && data.message ? data.message : "Submission unsuccessful.",
+                    { code: data && data.error }
+                );
             }
         })
         .catch(err => {
             console.error("Submission error:", err);
-            // Display error toast warning using our custom toast utility
-            showToast("Failed to save details. Please check your connection and try again.");
+            if (err && err.code === "INVALID_MOBILE_NUMBER" && inputMobile) {
+                inputMobile.classList.add("invalid");
+            }
+            showToast(claimSubmissionMessage(err));
         })
         .finally(() => {
             delete btnSubmitForm.dataset.submitting;
@@ -1434,7 +1596,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // Helper to handle restoring and rendering DB-claimed offer details
-    function handleDbClaimedOffer(claimData, successToastMsg) {
+    function handleDbClaimedOffer(claimData, successToastMsg, fallbackMobile) {
         if (!claimData || !claimData.offer) return false;
 
         const dbOfferLabel = formatDbOfferLabel(claimData.offer);
@@ -1458,12 +1620,13 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         
         // Persist claimed state to local storage so ticket remains visible
-        if (claimData.mobileNumber) {
-            safeStorage.setItem("diya_claimed_mobile", String(claimData.mobileNumber).trim());
+        const resolvedMobile = claimData.mobileNumber || fallbackMobile || safeStorage.getItem("diya_claimed_mobile");
+        if (resolvedMobile) {
+            safeStorage.setItem("diya_claimed_mobile", String(resolvedMobile).trim());
         }
-        if (claimOfferId !== "claimed_db") {
-            const claimKey = window.DiyaClaimState.offerClaimedKey(claimData.mobileNumber, claimOfferId);
-            const claimAtKey = window.DiyaClaimState.offerClaimedAtKey(claimData.mobileNumber, claimOfferId);
+        if (claimOfferId !== "claimed_db" && resolvedMobile) {
+            const claimKey = window.DiyaClaimState.offerClaimedKey(resolvedMobile, claimOfferId);
+            const claimAtKey = window.DiyaClaimState.offerClaimedAtKey(resolvedMobile, claimOfferId);
             if (claimKey && claimAtKey) {
                 safeStorage.setItem(claimKey, "true");
                 safeStorage.setItem(claimAtKey, claimTimestamp.toString());
@@ -1486,30 +1649,84 @@ document.addEventListener("DOMContentLoaded", () => {
         const url = `${BACKEND_API_URL}?mobileNumber=${encodeURIComponent(cleanMobile)}`;
 
         return fetchWithTimeout(url, { method: "GET" }, 15000)
-            .then(res => res.json())
+            .then(async res => {
+                const data = await res.json().catch(() => null);
+                if (!res.ok) {
+                    throw createClaimRequestError(
+                        data && data.message ? data.message : "Failed to fetch claim status.",
+                        { code: data && data.error, status: res.status }
+                    );
+                }
+                return data;
+            })
             .then(data => {
                 if (data && data.success) return window.DiyaClaimState.claimsFromResponse(data);
-                throw new Error(data && data.error ? data.error : "Failed to fetch claim status.");
+                throw createClaimRequestError(
+                    data && data.error ? data.error : "Failed to fetch claim status.",
+                    { code: data && data.error }
+                );
             });
     }
 
-    const claimedTicketList = document.getElementById("claimed-ticket-list");
     const lookupClaimResults = document.getElementById("lookup-claim-results");
 
-    function showClaimedTickets(claims, containers, activateFirst) {
+    function formatClaimTimestamp(raw) {
+        if (!raw) return "";
+        const d = new Date(raw);
+        if (Number.isNaN(d.getTime())) return String(raw);
+        return `${d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })} · ${d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}`;
+    }
+
+    function showClaimedTickets(claims, containers, activateFirst, fallbackMobile) {
         containers.forEach(container => {
             if (!container) return;
             container.replaceChildren();
             if (claims.length < 2) return;
 
+            const heading = document.createElement("p");
+            heading.className = "claimed-ticket-heading";
+            heading.textContent = `Your Claimed Tickets (${claims.length})`;
+            container.appendChild(heading);
+
             claims.forEach((claim, index) => {
                 const button = document.createElement("button");
                 button.type = "button";
                 button.className = "claimed-ticket-option";
-                const claimDate = claim.claimDateTime ? ` — ${String(claim.claimDateTime)}` : "";
-                button.textContent = `${formatDbOfferLabel(claim.offer)} — Ticket ${index + 1}${claimDate}`;
+                if ((activateFirst && index === 0) || (sessionReward && claim.offerId === sessionReward.id)) {
+                    button.classList.add("is-active");
+                }
+
+                const titleEl = document.createElement("span");
+                titleEl.className = "claimed-ticket-title";
+                titleEl.textContent = formatDbOfferLabel(claim.offer);
+
+                const metaEl = document.createElement("span");
+                metaEl.className = "claimed-ticket-meta";
+
+                const badgeEl = document.createElement("span");
+                badgeEl.className = "claimed-ticket-badge";
+                badgeEl.textContent = `Ticket ${index + 1}`;
+                metaEl.appendChild(badgeEl);
+
+                const details = [claim.branch, formatClaimTimestamp(claim.claimDateTime)].filter(Boolean).join(" · ");
+                if (details) {
+                    const detailsEl = document.createElement("span");
+                    detailsEl.className = "claimed-ticket-details";
+                    detailsEl.textContent = details;
+                    metaEl.appendChild(detailsEl);
+                }
+
+                button.appendChild(titleEl);
+                button.appendChild(metaEl);
+
                 button.addEventListener("click", () => {
-                    handleDbClaimedOffer(claim);
+                    handleDbClaimedOffer(claim, undefined, fallbackMobile);
+                    containers.forEach(c => {
+                        if (!c) return;
+                        c.querySelectorAll(".claimed-ticket-option").forEach((el, idx) => {
+                            el.classList.toggle("is-active", idx === index);
+                        });
+                    });
                     if (modalLookup) modalLookup.classList.add("hidden");
                 });
                 container.appendChild(button);
@@ -1517,7 +1734,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         if (activateFirst && claims.length) {
-            handleDbClaimedOffer(claims[0]);
+            handleDbClaimedOffer(claims[0], undefined, fallbackMobile);
         }
     }
 
@@ -1562,26 +1779,32 @@ document.addEventListener("DOMContentLoaded", () => {
         formLookupClaim.addEventListener("submit", (e) => {
             e.preventDefault();
             const mobileVal = inputLookupMobile ? inputLookupMobile.value.trim() : "";
-            if (mobileVal.length !== 10 || !/^\d{10}$/.test(mobileVal)) {
+            const normalizedLookupMobile = window.DiyaClaimState && window.DiyaClaimState.normalizeMobileNumber(mobileVal);
+            if (!normalizedLookupMobile) {
                 if (inputLookupMobile) inputLookupMobile.classList.add("invalid");
                 return;
             }
+            if (inputLookupMobile) inputLookupMobile.classList.remove("invalid");
 
             if (btnSubmitLookup) btnSubmitLookup.disabled = true;
             if (lookupLoader) lookupLoader.classList.remove("hidden");
 
-            fetchClaimByMobile(mobileVal)
+            fetchClaimByMobile(normalizedLookupMobile)
                 .then(claims => {
                     if (!claims.length) {
                         showToast("No claimed offer found for this mobile number.");
                         return;
                     }
-                    showClaimedTickets(claims, [lookupClaimResults, claimedTicketList], claims.length === 1);
+                    showClaimedTickets(claims, [lookupClaimResults], claims.length === 1, normalizedLookupMobile);
                     if (claims.length === 1 && modalLookup) modalLookup.classList.add("hidden");
                 })
                 .catch(err => {
                     console.error("[Lookup Error]", err);
-                    showToast("No active claimed offer found for this number.");
+                    if (err && (err.name === "AbortError" || err instanceof TypeError || err.status >= 500)) {
+                        showToast(claimSubmissionMessage(err));
+                    } else {
+                        showToast("No active claimed offer found for this number.");
+                    }
                 })
                 .finally(() => {
                     if (btnSubmitLookup) btnSubmitLookup.disabled = false;
@@ -1651,9 +1874,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
             // Reset forms & styles
             if (customerForm) customerForm.reset();
-            [inputName, inputMobile, inputEmail].forEach(input => {
+            [inputName, inputMobile, inputEmail, inputBranch].forEach(input => {
                 if (input) input.classList.remove("invalid");
             });
+            if (branchSelectTrigger) branchSelectTrigger.classList.remove("invalid");
+            if (branchSelectValue) branchSelectValue.textContent = "Select a branch";
+            closeBranchOptions();
 
             // Reset Instagram Follow state
             isInstagramClicked = false;
@@ -1681,8 +1907,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // ==========================================================================
     // 6. INITIALIZE CAMPAIGN APP
     // ==========================================================================
-    // Step 1: Initialize persistent session reward (restores if exists, else generates once)
-    initializeReward();
+    // Step 1: Initialize persistent session reward from backend (restores if exists, else allocates once)
+    await initializeReward();
     // Step 2: Write that reward into all DOM display elements before any interaction
     applyRewardToDOM();
     
@@ -1690,17 +1916,45 @@ document.addEventListener("DOMContentLoaded", () => {
     const savedClaimedMobile = safeStorage.getItem("diya_claimed_mobile");
 
     if (isClaimedState()) {
-        console.log("[Diya] Visitor has already claimed their reward. Displaying Success screen directly.");
-        showScreen(screenSuccess);
+        console.log("[Diya] Visitor has already claimed their reward. Verifying with DB.");
+        let restoredFromDb = false;
 
         if (savedClaimedMobile) {
-            fetchClaimByMobile(savedClaimedMobile).then(claims => {
-                showClaimedTickets(claims, [claimedTicketList], false);
-                const currentClaim = claims.find(claim => claim.offerId === sessionReward.id);
-                if (currentClaim) handleDbClaimedOffer(currentClaim);
-            }).catch(err => {
+            try {
+                const claims = await fetchClaimByMobile(savedClaimedMobile);
+                if (claims.length === 0) {
+                    // Database was reset or claim no longer exists: make visitor eligible again.
+                    const claimKey = getClaimedStorageKey(sessionReward && sessionReward.id, savedClaimedMobile);
+                    const claimAtKey = getClaimedAtStorageKey(sessionReward && sessionReward.id, savedClaimedMobile);
+                    if (claimKey) safeStorage.removeItem(claimKey);
+                    if (claimAtKey) safeStorage.removeItem(claimAtKey);
+                    safeStorage.removeItem("diya_claimed_mobile");
+                    safeStorage.removeItem(getRevealedStorageKey());
+                    safeStorage.removeItem(getRewardStorageKey());
+                    safeStorage.removeItem(getRewardLabelStorageKey());
+                    safeStorage.removeItem(getRewardTokenStorageKey());
+                    sessionReward = null;
+                    await initializeReward();
+                    applyRewardToDOM();
+                    showScreen(screenScratch);
+                    initScratchCanvas();
+                } else {
+                    const currentClaim = claims.find(claim => sessionReward && claim.offerId === sessionReward.id) || claims[0];
+                    handleDbClaimedOffer(currentClaim, undefined, savedClaimedMobile);
+                    restoredFromDb = true;
+                }
+            } catch (err) {
                 console.warn("[Diya] Failed to sync claim from DB, displaying local state:", err);
-            });
+                showScreen(screenSuccess);
+                restoredFromDb = true;
+            }
+        } else {
+            showScreen(screenSuccess);
+            restoredFromDb = true;
+        }
+
+        if (restoredFromDb) {
+            console.log("[Diya] Displaying claimed Success screen.");
         }
     } else {
         // Initialize the scratch canvas normally for new visitors

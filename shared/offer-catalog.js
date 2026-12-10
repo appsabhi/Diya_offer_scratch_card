@@ -1,36 +1,28 @@
 "use strict";
 
+const crypto = require("crypto");
+
 /*
  * ==========================================================================
- * DIYA GOLD & DIAMONDS: SERVER-SIDE OFFER ALLOW-LIST
+ * DIYA GOLD & DIAMONDS: SERVER-SIDE OFFER ALLOW-LIST & PRIZE ALLOCATION
  * ==========================================================================
  *
  * The backend accepts a claim only when its offerId is listed here AND its
  * label matches (after normalisation: HTML tags removed, "₹" read as "Rs.",
  * whitespace collapsed, case ignored).
  *
- * TODO(DIYA OFFERS): enter the final Diya offers here. Keep this list in sync with
- * REWARD_POOL in BOTH script.js and diwali.js (same id, same label text).
- * test/offer-pool-consistency.test.js fails if the three lists drift apart.
- *
- * Entry format:
- *   { id: "stable_offer_id_v1", label: "Offer text exactly as shown to the customer" }
- *
- * Rules:
- *   - Never reuse or rename an id once customers have claimed it. Add a new id instead.
- *   - To retire an offer while keeping old claims readable, keep the entry and add
- *     `claimable: false`.
- *
- * Until offers are supplied this list is intentionally empty, so every claim is
- * rejected with INVALID_OFFER_ID / INVALID_OFFER.
+ * Campaign rule:
+ *   - Participants 1-300: Appachatti, Frypan, Tawa, Push Chopper (equal 25% each).
+ *   - Participant 301+:   Gold Coin.
  */
+const STANDARD_PRIZE_LIMIT = 300;
+
 const DIYA_OFFERS = [
-    // TEMPORARY DEMO OFFERS: not approved live promotions; replace before going live.
-    // Claims for these are stored with offer_id values starting "demo_", so they can be
-    // identified and removed later.
-    { id: "demo_gold_shopping_5pct_v1", label: "Gold Shopping Special 5% OFF" },
-    { id: "demo_diamond_celebration_10pct_v1", label: "Diamond Celebration 10% OFF" },
-    { id: "demo_diya_exclusive_15pct_v1", label: "Diya Exclusive Reward 15% OFF" },
+    { id: "appachatti_v1",   label: "Congratulations! You've Won an Appachatti",  tier: "standard" },
+    { id: "frypan_v1",       label: "Congratulations! You've Won a Frypan",       tier: "standard" },
+    { id: "tawa_v1",         label: "Congratulations! You've Won a Tawa",         tier: "standard" },
+    { id: "push_chopper_v1", label: "Congratulations! You've Won a Push Chopper", tier: "standard" },
+    { id: "gold_coin_v1",    label: "Congratulations! You've Won a Gold Coin",    tier: "post_limit" }
 ];
 
 function normalizeOfferLabel(value) {
@@ -86,12 +78,28 @@ function createOfferCatalog(offerList) {
         return { offer: resolved, error: null };
     }
 
-    return { offers, getOfferById, normalizeOfferLabel, resolveClaimableOffer };
+    const standardOffers = Object.freeze(offers.filter(offer => offer.claimable && offer.tier !== "post_limit"));
+    const postLimitOffer = offers.find(offer => offer.claimable && offer.tier === "post_limit") || null;
+
+    function allocateOfferForCount(claimedCount, randomIndexFn = length => crypto.randomInt(0, length)) {
+        const count = Number.isFinite(Number(claimedCount)) ? Math.max(0, Number(claimedCount)) : 0;
+        if (count >= STANDARD_PRIZE_LIMIT && postLimitOffer) {
+            return postLimitOffer;
+        }
+        if (standardOffers.length === 0) {
+            return postLimitOffer;
+        }
+        const index = randomIndexFn(standardOffers.length);
+        return standardOffers[index];
+    }
+
+    return { offers, getOfferById, normalizeOfferLabel, resolveClaimableOffer, allocateOfferForCount, postLimitOffer };
 }
 
 const defaultCatalog = createOfferCatalog(DIYA_OFFERS);
 
 module.exports = {
     ...defaultCatalog,
+    STANDARD_PRIZE_LIMIT,
     createOfferCatalog
 };

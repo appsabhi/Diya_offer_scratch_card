@@ -1,12 +1,11 @@
 "use strict";
 
 /*
- * The Diya offers are configured in three places:
- *   - REWARD_POOL in script.js   (scratch card page)
- *   - REWARD_POOL in diwali.js   (light-the-diya page)
+ * The Diya offers are configured in two places:
+ *   - REWARD_POOL in script.js               (scratch card page)
  *   - DIYA_OFFERS in shared/offer-catalog.js (server-side allow-list)
  * This test fails if they drift apart, so a claim can never be rejected
- * because one list was updated and another was not.
+ * because one list was updated and the other was not.
  */
 
 const test = require("node:test");
@@ -27,8 +26,7 @@ function readRewardPool(file) {
 }
 
 const pools = {
-    "script.js": readRewardPool("script.js"),
-    "diwali.js": readRewardPool("diwali.js")
+    "script.js": readRewardPool("script.js")
 };
 
 const claimableCatalog = offers
@@ -68,30 +66,14 @@ test("no Majlis offers remain in any offer list", () => {
     }
 });
 
-test("temporary demo offers are always flagged so the page shows the DEMO label", () => {
-    const DEMO_TERMS = "Demo offer only. Not valid for actual redemption.";
-    for (const [file, pool] of Object.entries(pools)) {
+test("no demo offers remain in any offer list or page markup", () => {
+    for (const pool of [...Object.values(pools), offers]) {
         for (const offer of pool) {
-            const looksDemo = offer.id.startsWith("demo_") || offer.demo === true;
-            if (!looksDemo) continue;
-            assert.equal(offer.demo, true, `${file}: ${offer.id} must set demo: true`);
-            assert.ok(offer.id.startsWith("demo_"), `${file}: demo offer ${offer.id} must use the demo_ id prefix`);
-            assert.equal(offer.terms, DEMO_TERMS, `${file}: ${offer.id} must carry the demo terms`);
+            assert.ok(!offer.id.startsWith("demo_") && offer.demo !== true, `Demo offer ${offer.id} still configured`);
         }
     }
-});
-
-test("while demo offers are configured, internal demo safeguards stay in place", () => {
-    const hasDemo = [...Object.values(pools)].some(pool => pool.some(offer => offer.demo === true));
-    if (!hasDemo) return;
-    for (const page of ["index.html", "diwali.html"]) {
+    for (const page of ["index.html"]) {
         const html = fs.readFileSync(path.join(root, page), "utf8");
-        assert.match(html, /<meta name="robots" content="noindex, nofollow">/, `${page} must stay out of search engines while demo offers are active`);
-        assert.match(html, /class="demo-offer-flag demo-banner"/, `${page} must keep the (restorable) DEMO banner markup`);
-    }
-    for (const file of ["script.js", "diwali.js"]) {
-        const source = fs.readFileSync(path.join(root, file), "utf8");
-        assert.match(source, /const SHOW_DEMO_LABELS = (true|false);/, `${file} must keep the SHOW_DEMO_LABELS switch`);
-        assert.match(source, /dataset\.demoOffer/, `${file} must keep internal demo identification`);
+        assert.doesNotMatch(html, /demo-offer-flag|DEMO OFFER/);
     }
 });

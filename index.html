@@ -7,18 +7,16 @@
     <title>Diya Gold &amp; Diamonds - Scratch &amp; Win!</title>
     <meta name="description" content="Scratch and win an exclusive offer from Diya Gold & Diamonds.">
     <meta name="theme-color" content="#2c1240">
-    <!-- Demo offers are active: keep out of search engines. Remove when approved offers go live. -->
-    <meta name="robots" content="noindex, nofollow">
     <!-- Favicon: white Diya emblem on a Diya-purple tile (readable on light and dark browser tabs) -->
     <link rel="icon" href="./assets/brand/favicon-64.png" type="image/png" sizes="64x64">
     <link rel="apple-touch-icon" href="./assets/brand/favicon-64.png">
-    <!-- Brand typography: REM (local files, see @font-face in the stylesheet) for headings/labels, Lato for body text -->
+    <!-- Brand typography: REM (local files, see @font-face in the stylesheet) for headings/labels, Rethink Sans for body text -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600&family=Rethink+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <!-- Main Style Sheet -->
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=14">
 
     <style>
         /* Premium Initialization Loader Overlay */
@@ -45,7 +43,7 @@
 
         .init-text {
             color: #fdfaf5;
-            font-family: 'Lato', sans-serif;
+            font-family: 'Rethink Sans', sans-serif;
             font-size: 13px;
             font-weight: 700;
             letter-spacing: 1.5px;
@@ -82,11 +80,6 @@
             <img src="assets/brand/diya-logo-white.png" alt="Diya Gold &amp; Diamonds" class="global-logo" width="93" height="112">
         </header>
 
-        <!-- DEMO notice: shown only while the assigned offer is a temporary demo offer -->
-        <div class="demo-offer-flag demo-banner" role="note" hidden>
-            <strong>DEMO</strong> &middot; Sample offers for testing only. Not valid for redemption.
-        </div>
-
         <!-- ==================== SCREEN 1: SCRATCH CARD PAGE ==================== -->
         <section id="screen-scratch" class="screen-card active">
             <div class="festive-decor-top-floral"></div>
@@ -107,7 +100,6 @@
                             <!-- Offer Layer (Revealed below) -->
                             <div class="offer-reveal-layer">
                                 <div class="offer-badge">SPECIAL OFFER</div>
-                                <span class="demo-offer-flag demo-chip" hidden>DEMO OFFER</span>
                                 <h2 class="congrats-text" id="offer-congrats">CONGRATULATIONS</h2>
                                 <p class="offer-desc">YOUR EXCLUSIVE OFFER</p>
                                 <div class="offer-amount animate-pulse"></div>
@@ -121,7 +113,6 @@
                             <div id="congrats-overlay" class="congrats-overlay hidden">
                                 <div class="congrats-overlay-content">
                                     <img src="assets/brand/gem-ornament.svg" alt="" aria-hidden="true" class="congrats-overlay-gem">
-                                    <span class="demo-offer-flag demo-chip" hidden>DEMO OFFER</span>
                                     <h2 class="congrats-overlay-title">CONGRATULATIONS</h2>
                                     <p class="congrats-overlay-subtitle">YOUR EXCLUSIVE OFFER</p>
                                     <div class="congrats-overlay-offer animate-pulse"></div>
@@ -255,6 +246,29 @@
                                 </div>
                             </div>
 
+                            <!-- Branch Group -->
+                            <div class="input-group">
+                                <label for="input-branch" class="input-label">Preferred Branch</label>
+                                <div class="input-field-wrapper branch-select-wrapper">
+                                    <input type="hidden" id="input-branch" name="branch" value="" required>
+                                    <button type="button" id="branch-select-trigger" class="input-field branch-select-trigger"
+                                        aria-haspopup="listbox" aria-expanded="false" aria-controls="branch-options"
+                                        aria-required="true">
+                                        <span id="branch-select-value">Select a branch</span>
+                                    </button>
+                                    <span class="error-message" id="error-branch">Please select a branch</span>
+                                    <div id="branch-options" class="branch-options hidden" role="listbox"
+                                        aria-label="Preferred branch">
+                                        <button type="button" class="branch-option" role="option" data-branch="PERAMBRA">PERAMBRA</button>
+                                        <button type="button" class="branch-option" role="option" data-branch="MUKKAM">MUKKAM</button>
+                                        <button type="button" class="branch-option" role="option" data-branch="THAMARASSERY">THAMARASSERY</button>
+                                        <button type="button" class="branch-option" role="option" data-branch="IRITTY">IRITTY</button>
+                                        <button type="button" class="branch-option" role="option" data-branch="BALUSSERY">BALUSSERY</button>
+                                        <button type="button" class="branch-option" role="option" data-branch="MEPAYYUR">MEPAYYUR</button>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div class="form-divider"></div>
 
                             <!-- Submit Button with loading state -->
@@ -297,7 +311,6 @@
                 <div class="ticket-card animate-fade-in">
                     <div class="ticket-header"></div>
                     <div class="ticket-body">
-                        <span class="demo-offer-flag demo-chip" hidden>DEMO OFFER &middot; NOT VALID FOR REDEMPTION</span>
                         <p class="ticket-offer-caption">Your exclusive offer</p>
                         <div class="ticket-percent"></div>
                         <div class="ticket-coupon-box" style="display: none;">
@@ -333,7 +346,6 @@
                         <p class="card-supporting-phrase" id="ticket-validity-phrase">GRAB YOUR OFFER - VALID ONLY FOR 10 DAYS!</p>
                     </div>
                 </div>
-                <div id="claimed-ticket-list" class="claimed-ticket-list" aria-live="polite"></div>
 
             </div>
             <div class="festive-decor-bottom"></div>
@@ -341,6 +353,7 @@
 
         <!-- Diya Gold & Diamonds Footer -->
         <footer class="global-footer">
+            <p class="footer-tnc">T&amp;C APPLY</p>
             <div class="footer-divider">
                 <span class="divider-line"></span>
                 <span class="divider-diamond">◆</span>
@@ -409,7 +422,7 @@
 
     <!-- Client-side script -->
     <script src="shared/claim-state.js?v=2"></script>
-    <script src="script.js?v=8"></script>
+    <script src="script.js?v=9"></script>
 </body>
 
 </html>

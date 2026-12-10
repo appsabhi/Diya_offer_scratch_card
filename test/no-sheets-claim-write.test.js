@@ -7,7 +7,7 @@ const path = require("node:path");
 
 const root = path.join(__dirname, "..");
 
-for (const file of ["script.js", "diwali.js"]) {
+for (const file of ["script.js"]) {
     test(`${file} submits claims only through the PostgreSQL API`, () => {
         const source = fs.readFileSync(path.join(root, file), "utf8");
 

@@ -12,19 +12,43 @@ const catalog = createOfferCatalog([
     { id: "test_retired_shared_label_v1", label: "Shared Test Label", claimable: false }
 ]);
 
-test("only the three temporary demo offers are active until approved offers are supplied", () => {
+test("the four campaign prizes and post-300 Gold Coin prize are configured", () => {
     assert.deepEqual(defaultCatalog.offers.map(offer => offer.id), [
-        "demo_gold_shopping_5pct_v1",
-        "demo_diamond_celebration_10pct_v1",
-        "demo_diya_exclusive_15pct_v1"
+        "appachatti_v1",
+        "frypan_v1",
+        "tawa_v1",
+        "push_chopper_v1",
+        "gold_coin_v1"
     ]);
-    assert.ok(defaultCatalog.offers.every(offer => offer.claimable && offer.id.startsWith("demo_")));
+    assert.ok(defaultCatalog.offers.every(offer => offer.claimable && !offer.id.startsWith("demo_")));
     assert.equal(
-        defaultCatalog.resolveClaimableOffer("demo_diamond_celebration_10pct_v1", "Diamond Celebration <br> 10% OFF").error,
+        defaultCatalog.resolveClaimableOffer("appachatti_v1", "Congratulations! You've Won an Appachatti").error,
         null
     );
+    assert.equal(
+        defaultCatalog.resolveClaimableOffer("gold_coin_v1", "Congratulations! You've Won a Gold Coin").error,
+        null
+    );
+    assert.equal(defaultCatalog.resolveClaimableOffer("demo_gold_shopping_5pct_v1", "Gold Shopping Special 5% OFF").error, "INVALID_OFFER_ID");
     assert.equal(defaultCatalog.resolveClaimableOffer("anything", "Anything").error, "INVALID_OFFER_ID");
     assert.equal(defaultCatalog.resolveClaimableOffer(undefined, "Anything").error, "INVALID_OFFER");
+});
+
+test("allocates each of the four prizes with equal 25% probability for participants 1-300 and Gold Coin from 301+", () => {
+    const expectedIds = ["appachatti_v1", "frypan_v1", "tawa_v1", "push_chopper_v1"];
+    for (let i = 0; i < 4; i++) {
+        const allocated = defaultCatalog.allocateOfferForCount(0, length => {
+            assert.equal(length, 4);
+            return i;
+        });
+        assert.equal(allocated.id, expectedIds[i]);
+    }
+    // Participant 299 (count 298) and Participant 300 (count 299)
+    assert.ok(expectedIds.includes(defaultCatalog.allocateOfferForCount(298, () => 1).id));
+    assert.ok(expectedIds.includes(defaultCatalog.allocateOfferForCount(299, () => 2).id));
+    // Participant 301+ (count >= 300)
+    assert.equal(defaultCatalog.allocateOfferForCount(300, () => 0).id, "gold_coin_v1");
+    assert.equal(defaultCatalog.allocateOfferForCount(500, () => 3).id, "gold_coin_v1");
 });
 
 test("provides stable IDs for configured offers", () => {
