@@ -48,6 +48,15 @@
             : null;
     }
 
+    // Campaign is valid through January 31, 2027 (inclusive) in Asia/Kolkata (UTC+05:30).
+    // Expires starting February 1, 2027 at 00:00:00 Asia/Kolkata.
+    const CAMPAIGN_FINAL_DATE_IST = "2027-01-31";
+    const CAMPAIGN_EXPIRY_MS = Date.parse("2027-02-01T00:00:00+05:30");
+
+    function isCampaignExpired(nowMs = Date.now()) {
+        return Number(nowMs) >= CAMPAIGN_EXPIRY_MS;
+    }
+
     function claimsFromResponse(data) {
         if (data && Array.isArray(data.claims)) return data.claims;
         if (data && data.claim) return [data.claim];
@@ -56,6 +65,9 @@
 
     return {
         STORAGE_PREFIX,
+        CAMPAIGN_FINAL_DATE_IST,
+        CAMPAIGN_EXPIRY_MS,
+        isCampaignExpired,
         offerClaimedKey,
         offerClaimedAtKey,
         normalizeMobileNumber,

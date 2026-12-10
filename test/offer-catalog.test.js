@@ -34,7 +34,7 @@ test("the four campaign prizes and post-300 Gold Coin prize are configured", () 
     assert.equal(defaultCatalog.resolveClaimableOffer(undefined, "Anything").error, "INVALID_OFFER");
 });
 
-test("allocates each of the four prizes with equal 25% probability for participants 1-300 and Gold Coin from 301+", () => {
+test("allocates each of the four prizes with equal 25% probability and Gold Coin on every 300th claim", () => {
     const expectedIds = ["appachatti_v1", "frypan_v1", "tawa_v1", "push_chopper_v1"];
     for (let i = 0; i < 4; i++) {
         const allocated = defaultCatalog.allocateOfferForCount(0, length => {
@@ -43,12 +43,14 @@ test("allocates each of the four prizes with equal 25% probability for participa
         });
         assert.equal(allocated.id, expectedIds[i]);
     }
-    // Participant 299 (count 298) and Participant 300 (count 299)
-    assert.ok(expectedIds.includes(defaultCatalog.allocateOfferForCount(298, () => 1).id));
-    assert.ok(expectedIds.includes(defaultCatalog.allocateOfferForCount(299, () => 2).id));
-    // Participant 301+ (count >= 300)
-    assert.equal(defaultCatalog.allocateOfferForCount(300, () => 0).id, "gold_coin_v1");
-    assert.equal(defaultCatalog.allocateOfferForCount(500, () => 3).id, "gold_coin_v1");
+    // Claims 299, 301, 599, 601, 899, 901 -> standard offers
+    for (const committedCount of [298, 300, 598, 600, 898, 900]) {
+        assert.ok(expectedIds.includes(defaultCatalog.allocateOfferForCount(committedCount, () => 1).id));
+    }
+    // Claims 300, 600, 900, 1200 -> Gold Coin
+    for (const committedCount of [299, 599, 899, 1199]) {
+        assert.equal(defaultCatalog.allocateOfferForCount(committedCount, () => 0).id, "gold_coin_v1");
+    }
 });
 
 test("provides stable IDs for configured offers", () => {

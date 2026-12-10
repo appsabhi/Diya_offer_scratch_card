@@ -479,112 +479,210 @@ test("allocatePrize persists across separate serverless instances via signed all
     }
 });
 
-test("participants 1, 299, 300 receive standard prizes and participant 301+ receives Gold Coin", async () => {
+test("claims 299, 301, 599, 601, 899, 901 receive standard prizes and claims 300, 600, 900 receive Gold Coin", async () => {
     const standardIds = new Set(["appachatti_v1", "frypan_v1", "tawa_v1", "push_chopper_v1"]);
 
-    for (const total of [0, 298, 299]) {
+    for (const total of [0, 298, 300, 598, 600, 898, 900]) {
         const pool = { async query() { return { rows: [{ total }] }; } };
         const { allocatePrize } = createClaimHandlers(pool, { allocationSecret: TEST_ALLOCATION_SECRET });
         const res = makeResponse();
         await allocatePrize({ body: { visitorId: `visitor_${total}` }, query: {} }, res);
         assert.equal(res.statusCode, 200);
-        assert.ok(standardIds.has(res.body.offer.id), `Expected standard prize at count ${total}`);
+        assert.ok(standardIds.has(res.body.offer.id), `Expected standard prize at committed count ${total}`);
     }
 
-    const limitPool = { async query() { return { rows: [{ total: 300 }] }; } };
-    const { allocatePrize } = createClaimHandlers(limitPool, { allocationSecret: TEST_ALLOCATION_SECRET });
-    const res301 = makeResponse();
-    await allocatePrize({ body: { visitorId: "visitor_301" }, query: {} }, res301);
-    assert.equal(res301.statusCode, 200);
-    assert.equal(res301.body.offer.id, "gold_coin_v1");
-    assert.equal(res301.body.offer.label, "Congratulations! You've Won a Gold Coin");
+    for (const total of [299, 599, 899]) {
+        const milestonePool = { async query() { return { rows: [{ total }] }; } };
+        const { allocatePrize } = createClaimHandlers(milestonePool, { allocationSecret: TEST_ALLOCATION_SECRET });
+        const res = makeResponse();
+        await allocatePrize({ body: { visitorId: `visitor_milestone_${total}` }, query: {} }, res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.offer.id, "gold_coin_v1", `Expected Gold Coin at committed count ${total}`);
+        assert.equal(res.body.offer.label, "Congratulations! You've Won a Gold Coin");
+    }
 });
 
-test("simultaneous claims around participant 300 never exceed 300 standard prizes", async () => {
-    const basePool = makePool();
-    for (let i = 0; i < 299; i++) {
-        basePool.claims.push({
+test("simultaneous claims at milestones 300 and 600 award Gold Coin to exactly one claim per milestone", async () => {
+    function makeSerializedPool(initialCount) {
+        const basePool = makePool();
+        for (let i = 0; i < initialCount; i++) {
+            basePool.claims.push({
+                id: i + 1,
+                full_name: `User ${i + 1}`,
+                mobile_number: `900000${String(i).padStart(4, "0")}`,
+                normalized_mobile_number: `900000${String(i).padStart(4, "0")}`,
+                email: "Not Provided",
+                branch: "PERAMBRA",
+                offer: "Congratulations! You've Won a Tawa",
+                offer_id: "tawa_v1",
+                claim_date_time: new Date(),
+                created_at: new Date()
+            });
+        }
+        let lockChain = Promise.resolve();
+        return {
+            claims: basePool.claims,
+            async query(sql, values) {
+                return basePool.query(sql, values);
+            },
+            async connect() {
+                let releaseLock;
+                const prevLock = lockChain;
+                lockChain = new Promise(resolve => { releaseLock = resolve; });
+                return {
+                    async query(sql, values) {
+                        if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql.trim())) return { rows: [] };
+                        if (/pg_advisory_xact_lock/i.test(sql)) {
+                            await prevLock;
+                            return { rows: [] };
+                        }
+                        return basePool.query(sql, values);
+                    },
+                    release() {
+                        releaseLock();
+                    }
+                };
+            }
+        };
+    }
+
+    // Test concurrency across milestone 300 (starting from 298 -> claims 299, 300, 301)
+    // and milestone 600 (starting from 598 -> claims 599, 600, 601)
+    for (const startCount of [298, 598]) {
+        const txPool = makeSerializedPool(startCount);
+        const handler = createClaimHandlers(txPool, { allocationSecret: TEST_ALLOCATION_SECRET });
+
+        const allocs = await Promise.all([0, 1, 2].map(async idx => {
+            const res = makeResponse();
+            await handler.allocatePrize({ body: { visitorId: `visitor_${startCount}_${idx}` }, query: {} }, res);
+            return res;
+        }));
+
+        const claimResponses = await Promise.all(allocs.map(async (alloc, idx) => {
+            const res = makeResponse();
+            await handler.createClaim({
+                body: {
+                    fullName: `Customer ${startCount + idx + 1}`,
+                    mobileNumber: `98888${String(startCount + idx).padStart(5, "0")}`,
+                    branch: "PERAMBRA",
+                    visitorId: `visitor_${startCount}_${idx}`,
+                    offerId: alloc.body.offer.id,
+                    offer: alloc.body.offer.label,
+                    allocationToken: alloc.body.allocationToken
+                },
+                query: {}
+            }, res);
+            return res;
+        }));
+
+        assert.ok(claimResponses.every(r => r.body.success === true));
+        assert.equal(txPool.claims.length, startCount + 3);
+        const newClaims = txPool.claims.slice(startCount);
+        const goldCoins = newClaims.filter(c => c.offer_id === "gold_coin_v1");
+        assert.equal(goldCoins.length, 1, `Expected exactly 1 Gold Coin at milestone ${startCount + 2}`);
+        assert.equal(txPool.claims[startCount + 1].offer_id, "gold_coin_v1");
+        assert.notEqual(txPool.claims[startCount].offer_id, "gold_coin_v1");
+        assert.notEqual(txPool.claims[startCount + 2].offer_id, "gold_coin_v1");
+    }
+});
+
+test("failed and duplicate claims do not affect the successful-claim count or consume milestones", async () => {
+    const pool = makePool();
+    for (let i = 0; i < 298; i++) {
+        pool.claims.push({
             id: i + 1,
             full_name: `User ${i + 1}`,
-            mobile_number: `9000000${String(i).padStart(3, "0")}`,
-            normalized_mobile_number: `9000000${String(i).padStart(3, "0")}`,
+            mobile_number: `900000${String(i).padStart(4, "0")}`,
+            normalized_mobile_number: `900000${String(i).padStart(4, "0")}`,
             email: "Not Provided",
             branch: "PERAMBRA",
-            offer: "Congratulations! You've Won a Tawa",
-            offer_id: "tawa_v1",
+            offer: "Congratulations! You've Won an Appachatti",
+            offer_id: "appachatti_v1",
             claim_date_time: new Date(),
             created_at: new Date()
         });
     }
 
-    let lockChain = Promise.resolve();
-    const txPool = {
-        claims: basePool.claims,
-        async query(sql, values) {
-            return basePool.query(sql, values);
+    const handler = createClaimHandlers(pool, { allocationSecret: TEST_ALLOCATION_SECRET });
+
+    // Abandoned allocation (never submitted) does not increase count
+    const abandonedAlloc = makeResponse();
+    await handler.allocatePrize({ body: { visitorId: "abandoned_visitor" }, query: {} }, abandonedAlloc);
+    assert.equal(pool.claims.length, 298);
+
+    // Failed claim (invalid mobile) does not increase count
+    const failedRes = makeResponse();
+    await handler.createClaim({
+        body: {
+            fullName: "Invalid User",
+            mobileNumber: "12345",
+            branch: "PERAMBRA",
+            visitorId: "abandoned_visitor",
+            offerId: abandonedAlloc.body.offer.id,
+            offer: abandonedAlloc.body.offer.label,
+            allocationToken: abandonedAlloc.body.allocationToken
         },
-        async connect() {
-            let releaseLock;
-            const prevLock = lockChain;
-            lockChain = new Promise(resolve => { releaseLock = resolve; });
-            return {
-                async query(sql, values) {
-                    if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql.trim())) return { rows: [] };
-                    if (/pg_advisory_xact_lock/i.test(sql)) {
-                        await prevLock;
-                        return { rows: [] };
-                    }
-                    return basePool.query(sql, values);
-                },
-                release() {
-                    releaseLock();
-                }
-            };
-        }
-    };
+        query: {}
+    }, failedRes);
+    assert.equal(failedRes.statusCode, 400);
+    assert.equal(pool.claims.length, 298);
 
-    const handler = createClaimHandlers(txPool, { allocationSecret: TEST_ALLOCATION_SECRET });
-    const allocA = makeResponse();
-    const allocB = makeResponse();
-    await handler.allocatePrize({ body: { visitorId: "visitor_300" }, query: {} }, allocA);
-    await handler.allocatePrize({ body: { visitorId: "visitor_301" }, query: {} }, allocB);
+    // Duplicate mobile claim does not increase count
+    const dupAlloc = makeResponse();
+    await handler.allocatePrize({ body: { visitorId: "dup_visitor" }, query: {} }, dupAlloc);
+    const dupRes = makeResponse();
+    await handler.createClaim({
+        body: {
+            fullName: "Dup User",
+            mobileNumber: "9000000000",
+            branch: "PERAMBRA",
+            visitorId: "dup_visitor",
+            offerId: dupAlloc.body.offer.id,
+            offer: dupAlloc.body.offer.label,
+            allocationToken: dupAlloc.body.allocationToken
+        },
+        query: {}
+    }, dupRes);
+    assert.equal(dupRes.body.error, "ALREADY_CLAIMED");
+    assert.equal(pool.claims.length, 298);
 
-    const claimA = makeResponse();
-    const claimB = makeResponse();
-    await Promise.all([
-        handler.createClaim({
-            body: {
-                fullName: "Participant 300",
-                mobileNumber: "9888800300",
-                branch: "PERAMBRA",
-                visitorId: "visitor_300",
-                offerId: allocA.body.offer.id,
-                offer: allocA.body.offer.label,
-                allocationToken: allocA.body.allocationToken
-            },
-            query: {}
-        }, claimA),
-        handler.createClaim({
-            body: {
-                fullName: "Participant 301",
-                mobileNumber: "9888800301",
-                branch: "MUKKAM",
-                visitorId: "visitor_301",
-                offerId: allocB.body.offer.id,
-                offer: allocB.body.offer.label,
-                allocationToken: allocB.body.allocationToken
-            },
-            query: {}
-        }, claimB)
-    ]);
+    // Claim 299 -> standard offer
+    const alloc299 = makeResponse();
+    await handler.allocatePrize({ body: { visitorId: "visitor_299" }, query: {} }, alloc299);
+    const res299 = makeResponse();
+    await handler.createClaim({
+        body: {
+            fullName: "User 299",
+            mobileNumber: "9888800299",
+            branch: "PERAMBRA",
+            visitorId: "visitor_299",
+            offerId: alloc299.body.offer.id,
+            offer: alloc299.body.offer.label,
+            allocationToken: alloc299.body.allocationToken
+        },
+        query: {}
+    }, res299);
+    assert.equal(res299.statusCode, 200);
+    assert.notEqual(res299.body.offerId, "gold_coin_v1");
+    assert.equal(pool.claims.length, 299);
 
-    assert.equal(claimA.body.success, true);
-    assert.equal(claimB.body.success, true);
-    assert.equal(basePool.claims.length, 301);
-    const standardCount = basePool.claims.filter(c => c.offer_id !== "gold_coin_v1").length;
-    const goldCoinCount = basePool.claims.filter(c => c.offer_id === "gold_coin_v1").length;
-    assert.equal(standardCount, 300);
-    assert.equal(goldCoinCount, 1);
+    // Claim 300 -> Gold Coin (even if customer scratched before milestone 300 was reached)
+    const res300 = makeResponse();
+    await handler.createClaim({
+        body: {
+            fullName: "User 300",
+            mobileNumber: "9888800300",
+            branch: "PERAMBRA",
+            visitorId: "abandoned_visitor",
+            offerId: abandonedAlloc.body.offer.id,
+            offer: abandonedAlloc.body.offer.label,
+            allocationToken: abandonedAlloc.body.allocationToken
+        },
+        query: {}
+    }, res300);
+    assert.equal(res300.statusCode, 200);
+    assert.equal(res300.body.offerId, "gold_coin_v1");
+    assert.equal(pool.claims.length, 300);
 });
 
 test("resolveAllocationSecret requires ALLOCATION_SECRET in production without falling back to DATABASE_URL", () => {
@@ -649,4 +747,36 @@ test("allocatePrize persists in public.visitor_allocations across instances and 
     }, res2);
     assert.equal(res2.statusCode, 200);
     assert.deepEqual(res2.body.offer, res1.body.offer);
+});
+
+test("createClaim accepts claims on Jan 31, 2027 IST and rejects from Feb 1, 2027 IST", async () => {
+    const pool = makePool();
+    const beforeExpiry = createClaimHandlers(pool, {
+        catalog,
+        allocationSecret: TEST_ALLOCATION_SECRET,
+        now: () => Date.parse("2027-01-31T23:59:59+05:30")
+    });
+    const resValid = makeResponse();
+    await beforeExpiry.createClaim(postRequest({
+        fullName: "Asha",
+        mobileNumber: "9876543210",
+        offerId: "test_offer_a_v1"
+    }), resValid);
+    assert.equal(resValid.statusCode, 200);
+    assert.equal(resValid.body.success, true);
+
+    const afterExpiry = createClaimHandlers(pool, {
+        catalog,
+        allocationSecret: TEST_ALLOCATION_SECRET,
+        now: () => Date.parse("2027-02-01T00:00:00+05:30")
+    });
+    const resExpired = makeResponse();
+    await afterExpiry.createClaim(postRequest({
+        fullName: "Bala",
+        mobileNumber: "9123456789",
+        offerId: "test_offer_a_v1"
+    }), resExpired);
+    assert.equal(resExpired.statusCode, 410);
+    assert.equal(resExpired.body.success, false);
+    assert.equal(resExpired.body.error, "CAMPAIGN_EXPIRED");
 });

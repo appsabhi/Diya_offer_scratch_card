@@ -4,6 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
     STORAGE_PREFIX,
+    CAMPAIGN_EXPIRY_MS,
+    isCampaignExpired,
     claimsFromResponse,
     offerClaimedAtKey,
     offerClaimedKey,
@@ -50,4 +52,10 @@ test("reads both multi-claim and single-claim API responses", () => {
     assert.deepEqual(claimsFromResponse({ claims }), claims);
     assert.deepEqual(claimsFromResponse({ claim: claims[0] }), [claims[0]]);
     assert.deepEqual(claimsFromResponse({}), []);
+});
+
+test("campaign validity ends after January 31, 2027 (Asia/Kolkata)", () => {
+    assert.equal(CAMPAIGN_EXPIRY_MS, Date.parse("2027-02-01T00:00:00+05:30"));
+    assert.equal(isCampaignExpired(Date.parse("2027-01-31T23:59:59.999+05:30")), false);
+    assert.equal(isCampaignExpired(Date.parse("2027-02-01T00:00:00.000+05:30")), true);
 });

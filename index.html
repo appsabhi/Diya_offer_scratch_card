@@ -100,8 +100,7 @@
                             <!-- Offer Layer (Revealed below) -->
                             <div class="offer-reveal-layer">
                                 <div class="offer-badge">SPECIAL OFFER</div>
-                                <h2 class="congrats-text" id="offer-congrats">CONGRATULATIONS</h2>
-                                <p class="offer-desc">YOUR EXCLUSIVE OFFER</p>
+                                <img class="offer-product-img" alt="" hidden>
                                 <div class="offer-amount animate-pulse"></div>
                                 <div class="revealed-coupon" style="display: none;">
                                     <span class="coupon-label">Coupon Code:</span>
@@ -113,8 +112,7 @@
                             <div id="congrats-overlay" class="congrats-overlay hidden">
                                 <div class="congrats-overlay-content">
                                     <img src="assets/brand/gem-ornament.svg" alt="" aria-hidden="true" class="congrats-overlay-gem">
-                                    <h2 class="congrats-overlay-title">CONGRATULATIONS</h2>
-                                    <p class="congrats-overlay-subtitle">YOUR EXCLUSIVE OFFER</p>
+                                    <img class="congrats-overlay-product-img" alt="" hidden>
                                     <div class="congrats-overlay-offer animate-pulse"></div>
                                     <div class="congrats-overlay-coupon" style="display: none;">
                                         <span class="coupon-label">Coupon Code:</span>
@@ -312,6 +310,7 @@
                     <div class="ticket-header"></div>
                     <div class="ticket-body">
                         <p class="ticket-offer-caption">Your exclusive offer</p>
+                        <img class="ticket-product-img" alt="" hidden>
                         <div class="ticket-percent"></div>
                         <div class="ticket-coupon-box" style="display: none;">
                             <div class="ticket-code" id="success-coupon-code"></div>
@@ -343,7 +342,7 @@
                     <div class="ticket-footer">
                         <!-- Offer terms (filled from the offer's `terms` in REWARD_POOL; hidden when empty) -->
                         <p class="offer-terms-line ticket-terms" hidden></p>
-                        <p class="card-supporting-phrase" id="ticket-validity-phrase">GRAB YOUR OFFER - VALID ONLY FOR 10 DAYS!</p>
+                        <p class="card-supporting-phrase" id="ticket-validity-phrase">GRAB YOUR OFFER - VALID UNTIL JANUARY 31, 2027!</p>
                     </div>
                 </div>
 
@@ -416,8 +415,8 @@
         </div>
     </div>
 
-    <!-- Toast notifications container -->
-    <div id="toast-container"></div>
+    <!-- Top-centre popup notification container -->
+    <div id="top-popup-container" aria-live="polite" aria-atomic="true"></div>
 
 
     <!-- Client-side script -->

@@ -1622,46 +1622,56 @@ body::before {
     background: #e0e0e0 !important;
 }
 
-/* Custom Floating Toast Notifications */
-#toast-container {
+/* Top-Centre Popup Notification */
+#top-popup-container {
     position: fixed;
-    bottom: 24px;
+    top: 20px;
+    top: max(20px, env(safe-area-inset-top));
     left: 50%;
     transform: translateX(-50%);
     z-index: 10000;
     pointer-events: none;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    align-items: center;
     width: calc(100% - 32px);
-    max-width: 380px;
+    max-width: 360px;
 }
 
-.toast {
-    background: var(--color-brand-deep);
-    color: var(--white);
-    padding: 14px 20px;
-    border-radius: 14px;
+.top-popup {
+    background: linear-gradient(135deg, var(--color-brand-deep) 0%, var(--color-brand) 100%);
+    color: var(--color-gold-light);
+    padding: 11px 18px;
+    border-radius: 999px;
+    font-family: var(--font-heading);
     font-size: 13px;
     font-weight: 600;
-    box-shadow: 0 10px 25px rgba(44, 18, 64, 0.25);
-    opacity: 0;
-    transform: translateY(20px);
-    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-    display: flex;
-    align-items: center;
-    gap: 10px;
+    line-height: 1.35;
+    text-align: center;
+    letter-spacing: 0.01em;
+    box-shadow: 0 10px 28px rgba(44, 18, 64, 0.28), 0 0 0 1px rgba(234, 198, 150, 0.22) inset;
     border: 1px solid var(--color-gold);
-    border-left: 4px solid var(--error);
+    opacity: 0;
+    transform: translateY(-16px) scale(0.97);
+    transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: 100%;
 }
 
-.toast.show {
+.top-popup.show {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
 }
 
-.toast-icon {
-    font-size: 16px;
+.top-popup-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-gold-light);
+    box-shadow: 0 0 8px rgba(234, 198, 150, 0.65);
     flex-shrink: 0;
 }
 
@@ -2179,6 +2189,75 @@ body::before {
     margin-bottom: 6px;
 }
 
+/* Revealed product images (Appachatti, Push Chopper, Tawa, Frypan) */
+.offer-product-img,
+.congrats-overlay-product-img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 88%;
+    max-height: clamp(78px, 24vw, 108px);
+    object-fit: contain;
+    margin: 2px auto 6px auto;
+    filter: drop-shadow(0 4px 10px rgba(44, 18, 64, 0.14));
+}
+
+.ticket-product-img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 78%;
+    max-height: clamp(86px, 24vw, 120px);
+    object-fit: contain;
+    margin: 4px auto 12px auto;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.28));
+}
+
+.offer-product-img[hidden],
+.congrats-overlay-product-img[hidden],
+.ticket-product-img[hidden] {
+    display: none;
+}
+
+.offer-reveal-layer.has-product-image {
+    padding: 12px 14px;
+}
+
+.offer-reveal-layer.has-product-image .offer-badge {
+    margin-bottom: 6px;
+}
+
+.offer-reveal-layer.has-product-image .offer-desc {
+    margin-bottom: 4px;
+}
+
+.offer-reveal-layer.has-product-image .offer-amount {
+    font-size: clamp(13px, 3.6vw, 17px);
+    line-height: 1.15;
+}
+
+.congrats-overlay-content.has-product-image .congrats-overlay-gem {
+    display: none;
+}
+
+.congrats-overlay-content.has-product-image .congrats-overlay-title {
+    font-size: clamp(12px, 3.4vw, 14px);
+}
+
+.congrats-overlay-content.has-product-image .congrats-overlay-subtitle {
+    margin-bottom: 2px;
+}
+
+.congrats-overlay-content.has-product-image .congrats-overlay-offer {
+    font-size: clamp(14px, 3.8vw, 18px);
+    line-height: 1.15;
+    margin-bottom: 4px;
+}
+
+.congrats-overlay-content.has-product-image .btn-small {
+    margin-top: 6px !important;
+}
+
 /* Buttons: Diya purple with a champagne-gold edge */
 .btn-primary {
     border: 1px solid rgba(234, 198, 150, 0.6);
@@ -2282,10 +2361,6 @@ body::before {
 .social-icon-link {
     color: var(--color-gold-light);
     border: 1px solid rgba(234, 198, 150, 0.35);
-}
-
-.toast {
-    background: var(--color-brand-deep);
 }
 
 @media (max-width: 480px) {
@@ -2717,7 +2792,7 @@ body::before {
 .offer-terms-line,
 .lookup-modal-title,
 .claimed-ticket-option,
-.toast,
+.top-popup,
 .demo-banner,
 .demo-chip,
 .dev-reset-button {
@@ -2897,4 +2972,19 @@ body::before {
 #screen-success .ticket-footer .card-supporting-phrase,
 #screen-success .ticket-percent .ticket-offer-name {
     text-wrap: balance;
+}
+
+/* Gold Coin reward text styling (reward ID: gold_coin_v1) */
+.offer-amount.reward-gold-coin,
+.congrats-overlay-offer.reward-gold-coin,
+.congrats-offer-amount.reward-gold-coin,
+#screen-success .ticket-percent.reward-gold-coin,
+#screen-success .ticket-percent.reward-gold-coin .ticket-offer-name,
+#screen-success .ticket-percent.reward-gold-coin .ticket-offer-discount {
+    color: #D4A017;
+    background: none;
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+    -webkit-text-fill-color: #D4A017;
+    font-weight: 700;
 }

@@ -38,6 +38,28 @@ const REWARD_POOL = [
     { id: "gold_coin_v1",    label: "Congratulations! You've Won a Gold Coin",    coupon: null, isWinner: true }
 ];
 
+const OFFER_PRODUCT_IMAGES = {
+    appachatti_v1: { src: "assets/offers/appachatti.png", alt: "Appachatti" },
+    push_chopper_v1: { src: "assets/offers/push-chopper.png", alt: "Push Chopper" },
+    tawa_v1: { src: "assets/offers/tawa.png", alt: "Tawa" },
+    frypan_v1: { src: "assets/offers/frypan.png", alt: "Frypan" },
+    gold_coin_v1: { src: "assets/offers/gold-coin.png", alt: "Gold Coin" }
+};
+
+function getOfferProductImage(reward) {
+    if (!reward) return null;
+    if (reward.id && OFFER_PRODUCT_IMAGES[reward.id]) {
+        return OFFER_PRODUCT_IMAGES[reward.id];
+    }
+    const label = String(reward.label || "").toLowerCase();
+    if (label.includes("appachatti")) return OFFER_PRODUCT_IMAGES.appachatti_v1;
+    if (label.includes("push chopper")) return OFFER_PRODUCT_IMAGES.push_chopper_v1;
+    if (label.includes("tawa")) return OFFER_PRODUCT_IMAGES.tawa_v1;
+    if (label.includes("frypan")) return OFFER_PRODUCT_IMAGES.frypan_v1;
+    if (label.includes("gold coin")) return OFFER_PRODUCT_IMAGES.gold_coin_v1;
+    return null;
+}
+
 // Holds the ONE reward assigned for this session. Set once on page load.
 let sessionReward = null;
 let allocationFailed = false;
@@ -155,17 +177,14 @@ function isClaimedState(offerId = sessionReward && sessionReward.id) {
 }
 
 /**
- * Checks whether 10 days have passed since the visitor claimed their offer.
+ * Checks whether the campaign has expired (from Feb 1, 2027 00:00:00 Asia/Kolkata).
  */
 function isOfferExpired() {
     try {
-        const claimedAtKey = getClaimedAtStorageKey();
-        if (!claimedAtKey) return false;
-        const claimedAtStr = safeStorage.getItem(claimedAtKey);
-        if (!claimedAtStr) return false;
-        const claimedAt = Number(claimedAtStr);
-        if (isNaN(claimedAt) || claimedAt <= 0) return false;
-        return (Date.now() - claimedAt) >= TEN_DAYS_MS;
+        if (window.DiyaClaimState && typeof window.DiyaClaimState.isCampaignExpired === "function") {
+            return window.DiyaClaimState.isCampaignExpired();
+        }
+        return Date.now() >= Date.parse("2027-02-01T00:00:00+05:30");
     } catch (e) {
         console.warn("[Diya] Error checking offer expiration:", e);
         return false;
@@ -173,7 +192,7 @@ function isOfferExpired() {
 }
 
 /**
- * Updates the Success screen UI elements based on the 10-day validity status.
+ * Updates the Success screen UI elements based on the campaign validity status.
  */
 function updateExpiryUI() {
     const expired = isOfferExpired();
@@ -203,7 +222,7 @@ function updateExpiryUI() {
         if (ticketValidityPhrase) {
             ticketValidityPhrase.innerHTML = `
               
-                This offer was valid for 10 days and has now expired.`;
+                This offer was valid until January 31, 2027 and has now expired.`;
         }
         if (ticketCard) {
             ticketCard.style.borderColor = "rgba(168, 46, 46, 0.4)";
@@ -230,7 +249,7 @@ function updateExpiryUI() {
             ticketHeader.style.color = "";
         }
         if (ticketValidityPhrase) {
-            ticketValidityPhrase.innerText = "GRAB YOUR OFFER - VALID ONLY FOR 10 DAYS!";
+            ticketValidityPhrase.innerText = "GRAB YOUR OFFER - VALID UNTIL JANUARY 31, 2027!";
         }
         if (ticketCard) {
             ticketCard.style.borderColor = "";
@@ -501,6 +520,41 @@ function applyRewardToDOM() {
     if (btnSubmitTextEl)     btnSubmitTextEl.innerText     = r.isWinner
         ? "CLAIM OFFER"
         : "SUBMIT DETAILS";
+
+    const isGoldCoinReward = r.id === "gold_coin_v1";
+    [offerAmountEl, overlayOfferEl, congratsOfferAmtEl, ticketPercentEl].forEach(el => {
+        if (el) el.classList.toggle("reward-gold-coin", isGoldCoinReward);
+    });
+
+    // ---- Product image in revealed offer section ----
+    const productImage = getOfferProductImage(r);
+    const revealLayerEl = document.querySelector(".offer-reveal-layer");
+    const revealProductImgEl = document.querySelector(".offer-product-img");
+    const overlayContentEl = document.querySelector(".congrats-overlay-content");
+    const overlayProductImgEl = document.querySelector(".congrats-overlay-product-img");
+    const ticketBodyEl = document.querySelector("#screen-success .ticket-body");
+    const ticketProductImgEl = document.querySelector(".ticket-product-img");
+
+    [
+        [revealLayerEl, revealProductImgEl],
+        [overlayContentEl, overlayProductImgEl],
+        [ticketBodyEl, ticketProductImgEl]
+    ].forEach(([containerEl, imgEl]) => {
+        if (containerEl) {
+            containerEl.classList.toggle("has-product-image", Boolean(productImage));
+        }
+        if (imgEl) {
+            if (productImage) {
+                imgEl.src = productImage.src;
+                imgEl.alt = productImage.alt;
+                imgEl.hidden = false;
+            } else {
+                imgEl.removeAttribute("src");
+                imgEl.alt = "";
+                imgEl.hidden = true;
+            }
+        }
+    });
 
     // Reveal layer headers & badge
     const offerCongratsEl     = document.getElementById("offer-congrats");
@@ -1333,6 +1387,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (error && (error.code === "INVALID_OFFER_ID" || error.code === "RETIRED_OFFER_ID" || error.code === "UNKNOWN_OFFER")) {
             return "This offer is no longer available. Please refresh the page.";
         }
+        if (error && error.code === "CAMPAIGN_EXPIRED") {
+            return "This campaign ended on January 31, 2027.";
+        }
         if (error && error.status >= 400) {
             return "Please review your details and try again.";
         }
@@ -1341,6 +1398,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     function handleFormSubmit(e) {
         e.preventDefault();
+
+        if (isOfferExpired()) {
+            showTopPopup("This campaign ended on January 31, 2027.");
+            return;
+        }
         
         // Prevent duplicate simultaneous submissions
         if (btnSubmitForm.dataset.submitting === "true") return;
@@ -1466,7 +1528,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 triggerConfetti();
             } else if (data && data.error === "ALREADY_CLAIMED") {
                 if (data.claim) {
-                    handleDbClaimedOffer(data.claim, "Welcome back! Displaying your claimed offer from DB.", mobileValFinal);
+                    handleDbClaimedOffer(data.claim, "You have already claimed an offer!", mobileValFinal);
                 } else {
                     fetchClaimByMobile(mobileValFinal).catch(() => {
                         inputMobile.classList.add("invalid");
@@ -1475,7 +1537,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             errorMobile.innerText = "This mobile number has already claimed an offer!";
                             errorMobile.style.display = "block";
                         }
-                        showToast("This mobile number has already claimed an offer!");
+                        showTopPopup("You have already claimed an offer!");
                     });
                 }
             } else {
@@ -1490,7 +1552,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (err && err.code === "INVALID_MOBILE_NUMBER" && inputMobile) {
                 inputMobile.classList.add("invalid");
             }
-            showToast(claimSubmissionMessage(err));
+            showTopPopup(claimSubmissionMessage(err));
         })
         .finally(() => {
             delete btnSubmitForm.dataset.submitting;
@@ -1556,35 +1618,54 @@ document.addEventListener("DOMContentLoaded", async () => {
         document.body.removeChild(textArea);
     }
 
-    // --- Toast Notification Helper ---
-    function showToast(message) {
-        const container = document.getElementById("toast-container");
+    // --- Top-Centre Popup Notification Helper ---
+    let topPopupTimer = null;
+    let topPopupHideTimer = null;
+
+    function showTopPopup(message) {
+        const container = document.getElementById("top-popup-container");
         if (!container) return;
 
-        // Clear existing toasts to prevent stacking
-        container.innerHTML = "";
+        if (topPopupTimer) {
+            clearTimeout(topPopupTimer);
+            topPopupTimer = null;
+        }
+        if (topPopupHideTimer) {
+            clearTimeout(topPopupHideTimer);
+            topPopupHideTimer = null;
+        }
 
-        const toast = document.createElement("div");
-        toast.className = "toast";
-        toast.innerHTML = `
-            <span class="toast-icon">⚠️</span>
-            <span class="toast-message">${message}</span>
-        `;
-        
-        container.appendChild(toast);
-        
+        // Clear existing popups to prevent stacking
+        container.replaceChildren();
+
+        const popup = document.createElement("div");
+        popup.className = "top-popup";
+        popup.setAttribute("role", "status");
+
+        const dot = document.createElement("span");
+        dot.className = "top-popup-dot";
+        dot.setAttribute("aria-hidden", "true");
+
+        const msgEl = document.createElement("span");
+        msgEl.className = "top-popup-message";
+        msgEl.textContent = message;
+
+        popup.appendChild(dot);
+        popup.appendChild(msgEl);
+        container.appendChild(popup);
+
         // Force reflow
-        void toast.offsetWidth;
-        
-        toast.classList.add("show");
-        
-        setTimeout(() => {
-            toast.classList.remove("show");
-            setTimeout(() => {
-                if (toast.parentNode === container) {
-                    container.removeChild(toast);
+        void popup.offsetWidth;
+
+        popup.classList.add("show");
+
+        topPopupTimer = setTimeout(() => {
+            popup.classList.remove("show");
+            topPopupHideTimer = setTimeout(() => {
+                if (popup.parentNode === container) {
+                    container.removeChild(popup);
                 }
-            }, 350);
+            }, 300);
         }, 3000);
     }
 
@@ -1638,7 +1719,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         showScreen(screenSuccess);
 
         if (successToastMsg) {
-            showToast(successToastMsg);
+            showTopPopup(successToastMsg);
         }
         return true;
     }
@@ -1792,7 +1873,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             fetchClaimByMobile(normalizedLookupMobile)
                 .then(claims => {
                     if (!claims.length) {
-                        showToast("No claimed offer found for this mobile number.");
+                        showTopPopup("No claimed offer found for this mobile number.");
                         return;
                     }
                     showClaimedTickets(claims, [lookupClaimResults], claims.length === 1, normalizedLookupMobile);
@@ -1801,9 +1882,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 .catch(err => {
                     console.error("[Lookup Error]", err);
                     if (err && (err.name === "AbortError" || err instanceof TypeError || err.status >= 500)) {
-                        showToast(claimSubmissionMessage(err));
+                        showTopPopup(claimSubmissionMessage(err));
                     } else {
-                        showToast("No active claimed offer found for this number.");
+                        showTopPopup("No active claimed offer found for this number.");
                     }
                 })
                 .finally(() => {

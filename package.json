@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
+    "test:local-server": "node scripts/local-milestone-test-server.js",
     "db:check": "node scripts/check-db.js",
     "db:migrate": "node scripts/migrate.js"
   },

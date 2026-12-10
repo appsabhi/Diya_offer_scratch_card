@@ -2,6 +2,7 @@
 
 const crypto = require("crypto");
 const { normalizeIndianMobileNumber } = require("../shared/mobile-number");
+const { isCampaignExpired } = require("../shared/claim-state");
 const defaultOfferCatalog = require("../shared/offer-catalog");
 const { STANDARD_PRIZE_LIMIT } = defaultOfferCatalog;
 
@@ -88,10 +89,18 @@ function verifyAllocationToken(token, visitorId, secret, nowMs = Date.now()) {
     return parsed;
 }
 
-function createClaimHandlers(pool, { catalog = defaultOfferCatalog, allocationSecret } = {}) {
-    const { getOfferById, resolveClaimableOffer, allocateOfferForCount, postLimitOffer } = catalog;
+function createClaimHandlers(pool, { catalog = defaultOfferCatalog, allocationSecret, now = Date.now } = {}) {
+const {
+    getOfferById,
+    resolveClaimableOffer,
+    allocateOfferForCount,
+    resolveOfferForClaimCount,
+    isMilestoneClaimNumber,
+    postLimitOffer
+} = catalog;
     const visitorAllocations = new Map();
     const secret = resolveAllocationSecret(allocationSecret);
+    const getNowMs = typeof now === "function" ? now : Date.now;
 
     async function getActiveClaimCount(queryFn) {
         const countResult = await queryFn(
@@ -177,7 +186,12 @@ function createClaimHandlers(pool, { catalog = defaultOfferCatalog, allocationSe
             setVisitorCookie(req, res, visitorKey);
 
             const claimedCount = await getActiveClaimCount((sql, params) => pool.query(sql, params));
-            if (claimedCount >= STANDARD_PRIZE_LIMIT && postLimitOffer) {
+            const nextClaimNumber = claimedCount + 1;
+            const isMilestone = typeof isMilestoneClaimNumber === "function"
+                ? isMilestoneClaimNumber(nextClaimNumber)
+                : (nextClaimNumber > 0 && nextClaimNumber % STANDARD_PRIZE_LIMIT === 0);
+
+            if (isMilestone && postLimitOffer) {
                 return res.status(200).json({
                     success: true,
                     offer: {
@@ -193,7 +207,7 @@ function createClaimHandlers(pool, { catalog = defaultOfferCatalog, allocationSe
             const verifiedExisting = verifyAllocationToken(existingToken, visitorKey, secret);
             if (verifiedExisting) {
                 const tokenOffer = getOfferById(verifiedExisting.o);
-                if (tokenOffer && tokenOffer.claimable) {
+                if (tokenOffer && tokenOffer.claimable && (!postLimitOffer || tokenOffer.id !== postLimitOffer.id)) {
                     return res.status(200).json({
                         success: true,
                         offer: {
@@ -208,15 +222,18 @@ function createClaimHandlers(pool, { catalog = defaultOfferCatalog, allocationSe
 
             if (visitorAllocations.has(visitorKey)) {
                 const existingOffer = visitorAllocations.get(visitorKey);
-                return res.status(200).json({
-                    success: true,
-                    offer: {
-                        id: existingOffer.id,
-                        label: existingOffer.label,
-                        isWinner: true
-                    },
-                    allocationToken: signAllocationToken(visitorKey, existingOffer.id, secret)
-                });
+                if (!postLimitOffer || existingOffer.id !== postLimitOffer.id) {
+                    return res.status(200).json({
+                        success: true,
+                        offer: {
+                            id: existingOffer.id,
+                            label: existingOffer.label,
+                            isWinner: true
+                        },
+                        allocationToken: signAllocationToken(visitorKey, existingOffer.id, secret)
+                    });
+                }
+                visitorAllocations.delete(visitorKey);
             }
 
             const candidateOffer = allocateOfferForCount(claimedCount);
@@ -228,7 +245,9 @@ function createClaimHandlers(pool, { catalog = defaultOfferCatalog, allocationSe
             }
 
             const persistedOffer = await persistVisitorAllocation(visitorKey, candidateOffer);
-            const allocated = persistedOffer || candidateOffer;
+            const allocated = (persistedOffer && (!postLimitOffer || persistedOffer.id !== postLimitOffer.id))
+                ? persistedOffer
+                : candidateOffer;
 
             if (visitorAllocations.size >= 10000) {
                 const oldestKey = visitorAllocations.keys().next().value;
@@ -317,6 +336,14 @@ function createClaimHandlers(pool, { catalog = defaultOfferCatalog, allocationSe
 
     async function createClaim(req, res) {
         try {
+            if (isCampaignExpired(getNowMs())) {
+                return res.status(410).json({
+                    success: false,
+                    error: "CAMPAIGN_EXPIRED",
+                    message: "This campaign ended on January 31, 2027."
+                });
+            }
+
             const body = req.body || {};
             const fullName = body.fullName || body.name || body["Full Name"];
             const mobileNumber = body.mobileNumber || body.mobile || body.phone || body["Mobile Number"];
@@ -397,9 +424,11 @@ function createClaimHandlers(pool, { catalog = defaultOfferCatalog, allocationSe
                 if (existing.rows.length > 0) return { duplicateRow: existing.rows[0], effectiveOffer: null };
 
                 const claimedCount = await getActiveClaimCount(queryFn);
-                const effectiveOffer = (claimedCount >= STANDARD_PRIZE_LIMIT && postLimitOffer)
-                    ? postLimitOffer
-                    : selectedOffer;
+                const effectiveOffer = typeof resolveOfferForClaimCount === "function"
+                    ? resolveOfferForClaimCount(claimedCount, selectedOffer)
+                    : ((isMilestoneClaimNumber && isMilestoneClaimNumber(claimedCount + 1) && postLimitOffer)
+                        ? postLimitOffer
+                        : selectedOffer);
 
                 await queryFn(
                     `INSERT INTO public.claims

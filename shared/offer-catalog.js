@@ -12,8 +12,8 @@ const crypto = require("crypto");
  * whitespace collapsed, case ignored).
  *
  * Campaign rule:
- *   - Participants 1-300: Appachatti, Frypan, Tawa, Push Chopper (equal 25% each).
- *   - Participant 301+:   Gold Coin.
+ *   - Claims 1-299, 301-599, 601-899, ...: Appachatti, Frypan, Tawa, Push Chopper (equal 25% each).
+ *   - Every 300th successful claim (300, 600, 900, ...): Gold Coin.
  */
 const STANDARD_PRIZE_LIMIT = 300;
 
@@ -81,9 +81,14 @@ function createOfferCatalog(offerList) {
     const standardOffers = Object.freeze(offers.filter(offer => offer.claimable && offer.tier !== "post_limit"));
     const postLimitOffer = offers.find(offer => offer.claimable && offer.tier === "post_limit") || null;
 
+    function isMilestoneClaimNumber(claimNumber) {
+        return Number.isInteger(claimNumber) && claimNumber > 0 && claimNumber % STANDARD_PRIZE_LIMIT === 0;
+    }
+
     function allocateOfferForCount(claimedCount, randomIndexFn = length => crypto.randomInt(0, length)) {
-        const count = Number.isFinite(Number(claimedCount)) ? Math.max(0, Number(claimedCount)) : 0;
-        if (count >= STANDARD_PRIZE_LIMIT && postLimitOffer) {
+        const count = Number.isFinite(Number(claimedCount)) ? Math.max(0, Math.floor(Number(claimedCount))) : 0;
+        const nextClaimNumber = count + 1;
+        if (isMilestoneClaimNumber(nextClaimNumber) && postLimitOffer) {
             return postLimitOffer;
         }
         if (standardOffers.length === 0) {
@@ -93,7 +98,31 @@ function createOfferCatalog(offerList) {
         return standardOffers[index];
     }
 
-    return { offers, getOfferById, normalizeOfferLabel, resolveClaimableOffer, allocateOfferForCount, postLimitOffer };
+    function resolveOfferForClaimCount(claimedCount, selectedOffer, randomIndexFn = length => crypto.randomInt(0, length)) {
+        const count = Number.isFinite(Number(claimedCount)) ? Math.max(0, Math.floor(Number(claimedCount))) : 0;
+        const nextClaimNumber = count + 1;
+        if (isMilestoneClaimNumber(nextClaimNumber) && postLimitOffer) {
+            return postLimitOffer;
+        }
+        if (selectedOffer && (!postLimitOffer || selectedOffer.id !== postLimitOffer.id)) {
+            return selectedOffer;
+        }
+        if (standardOffers.length > 0) {
+            return standardOffers[randomIndexFn(standardOffers.length)];
+        }
+        return selectedOffer || postLimitOffer;
+    }
+
+    return {
+        offers,
+        getOfferById,
+        normalizeOfferLabel,
+        resolveClaimableOffer,
+        allocateOfferForCount,
+        resolveOfferForClaimCount,
+        isMilestoneClaimNumber,
+        postLimitOffer
+    };
 }
 
 const defaultCatalog = createOfferCatalog(DIYA_OFFERS);
